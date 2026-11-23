@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="StayEase homestay image placeholder">
+  <rect width="1200" height="800" fill="#e9dfc9"/>
+  <circle cx="900" cy="170" r="95" fill="#cbb99a" opacity=".45"/>
+  <path d="M0 590 250 430l185 130 210-205 245 210 180-140 130 100v275H0z" fill="#cbb99a" opacity=".55"/>
+  <path d="m350 520 250-215 250 215v160H350z" fill="#244a3a"/>
+  <path d="m300 535 300-260 300 260-45 48-255-220-255 220z" fill="#b08d57"/>
+  <rect x="555" y="545" width="90" height="135" rx="5" fill="#e9dfc9"/>
+  <text x="600" y="735" text-anchor="middle" fill="#244a3a" font-family="sans-serif" font-size="28" letter-spacing="5">STAYEASE HOMESTAY</text>
+</svg>

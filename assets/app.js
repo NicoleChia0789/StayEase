@@ -14,6 +14,23 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.addEventListener('click',event=>{
     if(nav?.classList.contains('open')&&!nav.contains(event.target)&&!menu?.contains(event.target))closeMenu();
   });
+  document.querySelectorAll('[data-page-back]').forEach(button=>button.addEventListener('click',()=>{
+    const fallback=button.dataset.fallback||'?';
+    try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){history.back();return;}}catch{}
+    location.assign(fallback);
+  }));
+
+  document.querySelectorAll('[data-account-toggle]').forEach(button=>button.addEventListener('click',event=>{
+    event.stopPropagation();
+    const menu=button.closest('.account-menu');
+    const open=menu?.classList.toggle('is-open')||false;
+    button.setAttribute('aria-expanded',String(open));
+  }));
+  document.addEventListener('click',event=>{
+    document.querySelectorAll('.account-menu.is-open').forEach(menu=>{
+      if(!menu.contains(event.target)){menu.classList.remove('is-open');menu.querySelector('[data-account-toggle]')?.setAttribute('aria-expanded','false');}
+    });
+  });
 
   const nextDate=value=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return '';
@@ -41,28 +58,108 @@ document.addEventListener('DOMContentLoaded',()=>{
     updateDates();
   });
 
-  const savedKey='stayease:saved-stays';
-  let saved=[];
-  try{saved=JSON.parse(localStorage.getItem(savedKey)||'[]');if(!Array.isArray(saved))saved=[];}catch{saved=[];}
-  const saveButtons=document.querySelectorAll('.heart[data-stay-id]');
-  const updateSaveButton=(button,isSaved)=>{
-    const name=button.closest('.stay-card')?.querySelector('h3')?.textContent?.trim()||'stay';
-    button.classList.toggle('saved',isSaved);
-    button.setAttribute('aria-pressed',String(isSaved));
-    button.setAttribute('aria-label',`${isSaved?'Remove':'Add'} ${name} ${isSaved?'from':'to'} saved stays`);
-    button.textContent=isSaved?'♥':'♡';
-    button.title=isSaved?'Remove from saved stays':'Save this stay';
-  };
-  saveButtons.forEach(button=>{
-    const id=button.dataset.stayId;
-    updateSaveButton(button,saved.includes(id));
-    button.addEventListener('click',event=>{
-      event.preventDefault();event.stopPropagation();
-      saved=saved.includes(id)?saved.filter(item=>item!==id):[...saved,id];
-      try{localStorage.setItem(savedKey,JSON.stringify(saved));}catch{}
-      updateSaveButton(button,saved.includes(id));
+  document.querySelectorAll('.customer-calendar-day[data-calendar-date]').forEach(dayButton=>dayButton.addEventListener('click',()=>{
+    const form=document.querySelector('.calendar-search-form')||document.querySelector('.booking-form');
+    const checkin=form?.querySelector('[name="check_in"]');
+    const checkout=form?.querySelector('[name="check_out"]');
+    if(!checkin||!checkout)return;
+    const date=dayButton.dataset.calendarDate;
+    const isBooked=dayButton.classList.contains('booked');
+    const selectionNote=document.querySelector('[data-calendar-selection-note]');
+    if(isBooked){
+      if(!checkin.value||checkout.value||date<=checkin.value){if(selectionNote)selectionNote.textContent='A booked night cannot be your check-in. Choose it only as a check-out date after an available night.';return;}
+      checkout.value=date;
+    }else if(!checkin.value||checkout.value||date<=checkin.value){checkin.value=date;checkout.value='';}
+    else checkout.value=date;
+    if(selectionNote)selectionNote.textContent=checkout.value?`Selected stay: ${checkin.value} to ${checkout.value}.`:`Check-out date: choose a date after ${checkin.value}.`;
+    const minimum=nextDate(checkin.value);if(minimum)checkout.min=minimum;
+    document.querySelectorAll('.customer-calendar-day').forEach(item=>item.classList.remove('selected-arrival','selected-departure'));
+    document.querySelector(`.customer-calendar-day[data-calendar-date="${checkin.value}"]`)?.classList.add('selected-arrival');
+    if(checkout.value)document.querySelector(`.customer-calendar-day[data-calendar-date="${checkout.value}"]`)?.classList.add('selected-departure');
+    const result=document.querySelector('.availability-result');if(result)result.hidden=true;
+    const estimate=document.querySelector('[data-calendar-estimate]');
+    const totalOutput=estimate?.querySelector('[data-calendar-total]');
+    const breakdown=estimate?.querySelector('[data-calendar-breakdown]');
+    if(estimate&&totalOutput&&breakdown&&checkin.value&&checkout.value){
+      const rates=new Map(Array.from(document.querySelectorAll('.customer-calendar-day[data-nightly-rate]')).map(day=>[day.dataset.calendarDate,Number(day.dataset.nightlyRate)]));
+      const start=new Date(`${checkin.value}T00:00:00Z`);const end=new Date(`${checkout.value}T00:00:00Z`);let room=0;let missing=false;
+      for(let cursor=new Date(start);cursor<end;cursor.setUTCDate(cursor.getUTCDate()+1)){const key=cursor.toISOString().slice(0,10);if(!rates.has(key)){missing=true;break;}room+=rates.get(key);}
+      const nights=Math.round((end-start)/86400000);
+      if(missing){totalOutput.textContent='Check availability to calculate full total';breakdown.textContent='Your selected dates span another calendar month.';}
+      else if(nights>0){let discount=0;try{const rules=JSON.parse(estimate.dataset.longStayRules||'[]');rules.forEach(rule=>{if(nights>=Number(rule.nights))discount=Math.max(discount,room*Math.max(0,-Number(rule.percent))/100);});}catch{}const total=Math.max(0,room-discount);const format=value=>new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR',maximumFractionDigits:0}).format(value);totalOutput.textContent=`${format(total)} for ${nights} night${nights===1?'':'s'}`;breakdown.textContent=`Room ${format(room)}${discount>0?` · Long-stay discount −${format(discount)}`:''}`;}
+    }
+    if(checkin.value&&checkout.value&&checkout.value>checkin.value)form.requestSubmit();
+  }));
+
+  document.querySelectorAll('[data-check-availability]').forEach(button=>button.addEventListener('click',()=>{
+    const form=button.closest('.booking-form');if(!form)return;
+    const checkin=form.querySelector('[name="check_in"]');const checkout=form.querySelector('[name="check_out"]');
+    if(!checkin?.value||!checkout?.value||checkout.value<=checkin.value){checkout?.setCustomValidity('Choose a check-out date after check-in.');form.reportValidity();return;}
+    checkout.setCustomValidity('');
+    const params=new URLSearchParams({page:'stay',id:button.dataset.propertyId||form.querySelector('[name="homestay_id"]')?.value||'',check_in:checkin.value,check_out:checkout.value,guests:form.querySelector('[name="guests"]')?.value||'1'});
+    const promo=form.querySelector('[name="promo_code"]')?.value;if(promo)params.set('promo_code',promo);
+    const specialRequests=form.querySelector('[name="special_requests"]')?.value;if(specialRequests)params.set('special_requests',specialRequests);
+    window.location.href='?'+params.toString()+'#availability-calendar';
+  }));
+
+  document.querySelectorAll('[data-ai-photo-input],[data-homestay-photo-input]').forEach(photoInput=>{
+    const form=photoInput.closest('form');const preview=form?.querySelector('.ai-photo-preview');const dropzone=form?.querySelector('.ai-photo-dropzone');
+    const formatBytes=bytes=>`${(bytes/1024/1024).toFixed(1)} MB`;
+    const setFiles=files=>{const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));photoInput.files=transfer.files;render();};
+    const render=(generating=false)=>{
+      const files=Array.from(photoInput.files||[]);const total=files.reduce((sum,file)=>sum+file.size,0);let error='';
+      if(files.length>5)error='Choose up to 5 photos.';
+      else if(files.some(file=>!['image/jpeg','image/png','image/webp'].includes(file.type)))error='Use JPG, PNG or WebP photos only.';
+      else if(files.some(file=>file.size>5*1024*1024))error='Each photo must be 5 MB or smaller.';
+      else if(total>25*1024*1024)error='The selected photos must total 25 MB or less.';
+      else if(photoInput.hasAttribute('data-ai-photo-input')&&files.length<1)error='Choose 1 to 5 photos.';
+      else if(generating&&photoInput.hasAttribute('data-homestay-photo-input')&&files.length<1&&Number(photoInput.dataset.pendingCount||0)<1)error='Choose at least one photo before generating a description.';
+      photoInput.setCustomValidity(error);
+      if(preview){preview.replaceChildren();files.forEach((file,index)=>{
+        const row=document.createElement('div');row.className='ai-upload-file';
+        const image=document.createElement('img');image.src=URL.createObjectURL(file);image.alt=`Preview of ${file.name}`;
+        const info=document.createElement('div');info.className='ai-upload-file-info';const name=document.createElement('strong');name.textContent=file.name;const size=document.createElement('small');size.textContent=formatBytes(file.size);info.append(name,size);
+        const remove=document.createElement('button');remove.type='button';remove.className='ai-upload-remove';remove.setAttribute('aria-label',`Remove ${file.name}`);remove.textContent='×';remove.addEventListener('click',()=>setFiles(files.filter((_,i)=>i!==index)));
+        row.append(image,info,remove);preview.append(row);
+      });if(error){const note=document.createElement('p');note.className='upload-error';note.textContent=error;preview.append(note);}}
+      if(dropzone)dropzone.classList.toggle('has-files',files.length>0);
+    };
+    photoInput.addEventListener('change',render);
+    if(dropzone){['dragenter','dragover'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.add('is-dragging');}));['dragleave','drop'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.remove('is-dragging');}));dropzone.addEventListener('drop',event=>setFiles(Array.from(event.dataTransfer?.files||[])));}
+    form?.addEventListener('submit',event=>{
+      const submitter=event.submitter;const generating=submitter?.value==='generate_ai_description'||form.id==='ai-photo-form';render(generating);
+      if(form.hasAttribute('data-homestay-editor')){const actionField=form.querySelector('input[type="hidden"][name="action"]');if(actionField)actionField.value=submitter?.value||'save_homestay';}
+      if(generating&&!photoInput.checkValidity()){event.preventDefault();photoInput.reportValidity();return;}
+      if(generating){if(submitter){submitter.disabled=true;submitter.textContent='Generating description and suggestions…';}return;}
+      const descriptionField=form.querySelector('[name="description"]');if(generating&&descriptionField)descriptionField.required=false;
+      if(!form.checkValidity()){event.preventDefault();form.reportValidity();if(descriptionField)descriptionField.required=true;return;}
+      if(generating&&submitter){submitter.disabled=true;submitter.textContent='Generating draft…';}
     });
   });
+  const homestayEditor=document.querySelector('[data-homestay-editor]');
+  if(homestayEditor){
+    const values=key=>homestayEditor.querySelector(`[data-ai-source="${key}"]`)?.value?.trim()||'—';
+    const updateAiSummary=()=>{
+      const location=[values('city'),values('state')].filter(value=>value!=='—').join(', ')||'—';
+      const summaries={location,capacity:`${values('capacity')} guests`,bedrooms:values('bedrooms'),bathrooms:values('bathrooms')};
+      Object.entries(summaries).forEach(([key,value])=>{const target=homestayEditor.querySelector(`[data-ai-summary="${key}"]`);if(target)target.textContent=value;});
+      const facilities=Array.from(homestayEditor.querySelectorAll('[data-ai-facility]:checked')).map(input=>input.parentElement?.querySelector('span')?.textContent?.trim()).filter(Boolean);const target=homestayEditor.querySelector('[data-ai-summary="facilities"]');
+      if(target){target.replaceChildren();if(facilities.length)facilities.forEach(label=>{const chip=document.createElement('span');chip.className='facility-tag';chip.textContent=label;target.append(chip);});else{const note=document.createElement('small');note.textContent='Select verified facilities above.';target.append(note);}}
+    };
+    homestayEditor.querySelectorAll('[data-ai-source],[data-ai-facility]').forEach(input=>input.addEventListener('input',updateAiSummary));homestayEditor.querySelectorAll('[data-ai-facility]').forEach(input=>input.addEventListener('change',updateAiSummary));updateAiSummary();
+  }
+  document.querySelector('[data-apply-ai-suggestions]')?.addEventListener('click',event=>{
+    const panel=event.currentTarget.closest('.ai-suggestion-review');const data=panel?.querySelector('[data-ai-suggestions]');const form=event.currentTarget.closest('form');if(!data||!form)return;
+    let suggestions;try{suggestions=JSON.parse(data.dataset.aiSuggestions||'{}');}catch{return;}
+    [['bedrooms','bedrooms'],['bathrooms','bathrooms'],['capacity','capacity']].forEach(([key,name])=>{const field=form.querySelector(`[name="${name}"]`);const value=suggestions[key];if(field&&!field.value&&value!==null&&value!==undefined)field.value=String(value);});
+    const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+    (suggestions.facilities||[]).forEach(item=>{const key=normalize(item);const match=Array.from(form.querySelectorAll('[data-ai-facility]')).find(input=>{const label=input.dataset.facilityName||input.parentElement?.querySelector('span')?.textContent;return normalize(label)===key;});if(match)match.checked=true;});
+    form.querySelectorAll('[data-ai-source],[data-ai-facility]').forEach(input=>input.dispatchEvent(new Event(input.matches('[type="checkbox"]')?'change':'input',{bubbles:true})));
+    event.currentTarget.textContent='Suggestions added to blank fields — review before saving';event.currentTarget.disabled=true;
+  });
+  const description=document.querySelector('#description-text');
+  const descriptionCount=document.querySelector('[data-description-count]');
+  if(description&&descriptionCount){const updateCount=()=>descriptionCount.textContent=String(description.value.length);description.addEventListener('input',updateCount);updateCount();}
 
   const grid=document.querySelector('.edit-grid');
   document.querySelectorAll('.edit-controls [data-direction]').forEach(button=>button.addEventListener('click',()=>{

@@ -1,35 +1,150 @@
 <?php
+/** Normalize and validate optional homestay image uploads before changing a listing. */
+function homestay_photo_uploads(array $files): array {
+    $photos=[];
+    if(!isset($files['name'])||!is_array($files['name']))return $photos;
+    $mimeMap=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
+    $totalBytes=0;
+    foreach($files['name'] as $i=>$name){
+        $error=$files['error'][$i]??UPLOAD_ERR_NO_FILE;
+        if($error===UPLOAD_ERR_NO_FILE)continue;
+        if($error!==UPLOAD_ERR_OK)throw new RuntimeException('A photo upload did not complete.');
+        $tmp=$files['tmp_name'][$i]??'';$size=(int)($files['size'][$i]??0);
+        if(!$tmp||$size<1||$size>5*1024*1024)throw new RuntimeException('Each homestay photo must be 5 MB or smaller.');
+        $totalBytes+=$size;if($totalBytes>25*1024*1024)throw new RuntimeException('The selected photos must total 25 MB or less.');
+        $finfo=new finfo(FILEINFO_MIME_TYPE);$mime=$finfo->file($tmp);
+        if(!isset($mimeMap[$mime])||!@getimagesize($tmp))throw new RuntimeException('Use valid JPG, PNG or WebP homestay photos.');
+        $photos[]=['tmp'=>$tmp,'extension'=>$mimeMap[$mime],'name'=>basename((string)$name)];
+    }
+    if(count($photos)>5)throw new RuntimeException('Upload no more than 5 homestay photos.');
+    return $photos;
+}
+
+/** Keep uploaded photos available after the AI form redirects back to the editor. */
+function stage_homestay_ai_photos(array $files, int $homestayId): array {
+    $photos=homestay_photo_uploads($files);
+    if(!$photos)return $_SESSION['homestay_pending_photos'][$homestayId]??[];
+    $directory=sys_get_temp_dir().DIRECTORY_SEPARATOR.'stayease-ai-pending'.DIRECTORY_SEPARATOR.hash('sha256',session_id());
+    if(!is_dir($directory)&&!mkdir($directory,0700,true)&&!is_dir($directory))throw new RuntimeException('Could not keep the uploaded photos for this draft.');
+    foreach($_SESSION['homestay_pending_photos'][$homestayId]??[] as $previous)if(!empty($previous['tmp'])&&is_file($previous['tmp']))@unlink($previous['tmp']);
+    $staged=[];
+    foreach($photos as $photo){$target=$directory.DIRECTORY_SEPARATOR.bin2hex(random_bytes(12)).'.'.$photo['extension'];if(!copy($photo['tmp'],$target)){foreach($staged as $item)@unlink($item['tmp']);throw new RuntimeException('Could not keep the uploaded photos for this draft.');}$staged[]=['tmp'=>$target,'extension'=>$photo['extension'],'name'=>$photo['name']];}
+    $_SESSION['homestay_pending_photos'][$homestayId]=$staged;
+    return $staged;
+}
+
+function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): void {
+    if(!$photos)return;
+    $directory=__DIR__.'/uploads/homestays/'.$homestayId;
+    if(!is_dir($directory)&&!mkdir($directory,0775,true)&&!is_dir($directory))throw new RuntimeException('Could not create the homestay photo folder.');
+    $saved=[];
+    try{
+        foreach($photos as $photo){
+            $file='photo-'.bin2hex(random_bytes(8)).'.'.$photo['extension'];$absolute=$directory.'/'.$file;$source=(string)$photo['tmp'];
+            if(is_uploaded_file($source))$stored=move_uploaded_file($source,$absolute);
+            else{
+                $sourceReal=realpath($source);$stagingRoot=realpath(sys_get_temp_dir().DIRECTORY_SEPARATOR.'stayease-ai-pending'.DIRECTORY_SEPARATOR.hash('sha256',session_id()));
+                $normalizedSource=$sourceReal?strtolower(str_replace('\\','/',$sourceReal)):'';$normalizedRoot=$stagingRoot?strtolower(rtrim(str_replace('\\','/',$stagingRoot),'/').'/'):'';
+                if(!$sourceReal||!is_file($sourceReal))throw new RuntimeException('A staged homestay photo is missing. Please upload the photo again.');
+                if(!$stagingRoot||$normalizedRoot===''||!str_starts_with($normalizedSource,$normalizedRoot))throw new RuntimeException('The staged homestay photo failed its security path check. Please upload it again.');
+                $stored=@copy($sourceReal,$absolute);
+                if(!$stored)throw new RuntimeException('The server cannot write photos to uploads/homestays. Check folder permissions.');
+            }
+            if(!$stored)throw new RuntimeException('The server could not move the uploaded homestay photo into place. Check folder permissions.');
+            $saved[]=['absolute'=>$absolute,'relative'=>'uploads/homestays/'.$homestayId.'/'.$file];
+        }
+        $q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=?');$q->execute([$homestayId]);$oldPaths=$q->fetchAll(PDO::FETCH_COLUMN);
+        $q=$pdo->prepare('DELETE FROM homestay_images WHERE homestay_id=?');$q->execute([$homestayId]);
+        $q=$pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,?,?)');
+        foreach($saved as $index=>$photo)$q->execute([$homestayId,$photo['relative'],$index===0?1:0,$index]);
+        foreach($oldPaths as $oldPath)if(str_starts_with((string)$oldPath,'uploads/homestays/'.$homestayId.'/')){$oldFile=__DIR__.'/'.str_replace(['/',"\\"],DIRECTORY_SEPARATOR,$oldPath);if(is_file($oldFile))@unlink($oldFile);}
+    }catch(Throwable $e){foreach($saved as $photo)if(is_file($photo['absolute']))@unlink($photo['absolute']);throw $e;}
+}
+
 /** Handle database-backed actions shared by StayEase modules. */
 function handle_module_action(string $action, ?PDO $pdo): void {
-    $actions=['save_homestay','set_homestay_status','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','create_booking','change_booking_status','cancel_booking','create_block','remove_block','submit_payment','verify_payment','refund_payment','save_review','moderate_review','reply_review','save_profile'];
+    $actions=['save_homestay','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','create_booking','change_booking_status','cancel_booking','create_block','update_block','remove_block','submit_payment','cancel_payment','verify_payment','refund_payment','save_review','moderate_review','reply_review','save_profile','change_password','deactivate_account'];
     if (!in_array($action,$actions,true)) return;
     if (!current_user()) { flash('Sign in to continue.','error'); go('?page=login'); }
-    $staffActions=['save_homestay','set_homestay_status','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','change_booking_status','create_block','remove_block','verify_payment','refund_payment','moderate_review','reply_review'];
+    $staffActions=['save_homestay','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','change_booking_status','create_block','update_block','remove_block','verify_payment','refund_payment','moderate_review','reply_review'];
     if (in_array($action,$staffActions,true) && current_user()['role']!=='Staff') { http_response_code(403); exit('Staff access only.'); }
-    if (!$pdo) { flash('This action needs an active StayEase database connection.','error'); go('?page=home'); }
+    if ($action==='save_review' && current_user()['role']!=='User') { http_response_code(403); exit('Customer access only.'); }
+    if (!$pdo) {
+        if($action==='generate_ai_description'&&($_POST['ai_return_page']??'')==='homestay-form'){
+            $inlineId=(int)($_POST['homestay_id']??0);$_SESSION['homestay_form_values'][$inlineId]=array_intersect_key($_POST,array_flip(['name','state','city','address','description','bedrooms','bathrooms','capacity','base_price','status','tags','extra_notes','tone']));
+            $_SESSION['ai_description_errors'][$inlineId]='The database is unavailable, so Gemini cannot read the selected facilities right now. Your form details are kept; try again when the database is connected.';
+            try{stage_homestay_ai_photos($_FILES['photos']??[],$inlineId);}catch(Throwable $e){}
+            go('?page=homestay-form'.($inlineId?'&id='.$inlineId:'').'#description-editor');
+        }
+        flash('This action needs an active StayEase database connection.','error'); go('?page=home');
+    }
     try {
         if ($action==='save_profile') {
-            $name=trim($_POST['full_name']??''); $email=strtolower(trim($_POST['email']??'')); $phone=trim($_POST['phone']??'');
-            if (!$name || !filter_var($email,FILTER_VALIDATE_EMAIL) || !$phone) { flash('Enter a valid name, email and phone number.','error'); go('?page=profile'); }
-            $q=$pdo->prepare('UPDATE users SET full_name=?,email=?,phone=? WHERE user_id=?'); $q->execute([$name,$email,$phone,current_user()['user_id']]);
+            $name=trim($_POST['full_name']??''); $email=strtolower(trim($_POST['email']??'')); $phone=trim($_POST['phone']??'');$preference=trim($_POST['travel_preference']??'');
+            if (!$name || !filter_var($email,FILTER_VALIDATE_EMAIL) || !$phone || (function_exists('mb_strlen')?mb_strlen($preference):strlen($preference))>255) { flash('Enter a valid name, email, phone and travel preference.','error'); go('?page=profile'); }
+            $q=$pdo->prepare('UPDATE users SET full_name=?,email=?,phone=?,travel_preference=? WHERE user_id=?'); $q->execute([$name,$email,$phone,$preference?:null,current_user()['user_id']]);
             $_SESSION['user']['full_name']=$name; $_SESSION['user']['email']=$email; flash('Your profile was updated.'); go('?page=profile');
+        }
+        if($action==='change_password'){
+            $current=$_POST['current_password']??'';$next=$_POST['new_password']??'';$confirm=$_POST['confirm_password']??'';
+            $q=$pdo->prepare('SELECT password_hash FROM users WHERE user_id=?');$q->execute([current_user()['user_id']]);$hash=$q->fetchColumn();
+            if(!$hash||!password_verify($current,$hash)||strlen($next)<8||$next!==$confirm){flash('Current password must be correct. New passwords must match and contain at least 8 characters.','error');go('?page=profile#password');}
+            $q=$pdo->prepare('UPDATE users SET password_hash=? WHERE user_id=?');$q->execute([password_hash($next,PASSWORD_DEFAULT),current_user()['user_id']]);session_regenerate_id(true);flash('Your password was changed.');go('?page=profile');
+        }
+        if($action==='deactivate_account'){
+            if(current_user()['role']!=='User'){flash('Staff accounts cannot be deactivated from this page.','error');go('?page=profile');}
+            $password=$_POST['current_password']??'';$q=$pdo->prepare('SELECT password_hash FROM users WHERE user_id=? AND role=\'User\' AND status=\'Active\'');$q->execute([current_user()['user_id']]);$hash=$q->fetchColumn();
+            if(!$hash||!password_verify($password,$hash)){flash('Enter your current password to deactivate your account.','error');go('?page=profile#deactivate');}
+            $q=$pdo->prepare("UPDATE users SET status='Inactive' WHERE user_id=? AND role='User'");$q->execute([current_user()['user_id']]);unset($_SESSION['user']);session_regenerate_id(true);flash('Your account is deactivated. Existing booking records are retained.');go('?page=login');
         }
         if ($action==='save_homestay') {
             $id=(int)($_POST['homestay_id']??0); $name=trim($_POST['name']??'');$state=trim($_POST['state']??'');$city=trim($_POST['city']??'');$address=trim($_POST['address']??'');$description=trim($_POST['description']??'');
-            $bedrooms=(int)($_POST['bedrooms']??0);$bathrooms=(int)($_POST['bathrooms']??0);$capacity=(int)($_POST['capacity']??0);$price=(float)($_POST['base_price']??0);$status=$_POST['status']??'Active';
-            if (!$name||!$state||!$city||!$address||$bedrooms<1||$bathrooms<1||$capacity<1||$price<=0||!in_array($status,['Active','Maintenance','Inactive'],true)) { flash('Complete all required homestay fields with valid values.','error'); go('?page=homestay-form'.($id?'&id='.$id:'')); }
+            $bedrooms=(int)($_POST['bedrooms']??0);$bathrooms=(int)($_POST['bathrooms']??0);$capacity=(int)($_POST['capacity']??0);$price=(float)($_POST['base_price']??0);$status=$_POST['status']??'Active';$descriptionLength=function_exists('mb_strlen')?mb_strlen($description):strlen($description);
+            if (!$name||!$state||!$city||!$address||$description==''||$descriptionLength>5000||$bedrooms<0||$bathrooms<1||$capacity<1||$price<=0||!in_array($status,['Active','Maintenance','Inactive'],true)) { $_SESSION['homestay_form_values'][$id]=array_intersect_key($_POST,array_flip(['name','state','city','address','description','bedrooms','bathrooms','capacity','base_price','status','tags','extra_notes','tone']));flash('Complete the required name, address, price, description and verified room/guest details before saving. Your entries are kept.','error'); go('?page=homestay-form'.($id?'&id='.$id:'')); }
+            $photos=homestay_photo_uploads($_FILES['photos']??[]);if(!$photos)$photos=$_SESSION['homestay_pending_photos'][$id]??[];$existingPhotoCount=0;if($id){$q=$pdo->prepare('SELECT COUNT(*) FROM homestay_images WHERE homestay_id=?');$q->execute([$id]);$existingPhotoCount=(int)$q->fetchColumn();}if(!$photos&&!$existingPhotoCount){flash('Upload at least one homestay photo before saving this listing.','error');go('?page=homestay-form'.($id?'&id='.$id:''));}
+            $pdo->beginTransaction();
             if ($id) {$q=$pdo->prepare('UPDATE homestays SET name=?,state=?,city=?,address=?,description=?,bedrooms=?,bathrooms=?,capacity=?,base_price=?,status=? WHERE homestay_id=?');$q->execute([$name,$state,$city,$address,$description,$bedrooms,$bathrooms,$capacity,$price,$status,$id]);}
             else {$q=$pdo->prepare('INSERT INTO homestays(name,state,city,address,description,bedrooms,bathrooms,capacity,base_price,status) VALUES(?,?,?,?,?,?,?,?,?,?)');$q->execute([$name,$state,$city,$address,$description,$bedrooms,$bathrooms,$capacity,$price,$status]);$id=(int)$pdo->lastInsertId();}
             $image=trim($_POST['image_path']??'');
-            if ($image!=='') {$q=$pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? AND is_cover=1 LIMIT 1');$q->execute([$id]);$imgId=$q->fetchColumn();if($imgId){$u=$pdo->prepare('UPDATE homestay_images SET image_path=? WHERE image_id=?');$u->execute([$image,$imgId]);}else{$u=$pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,1,0)');$u->execute([$id,$image]);}}
-            flash($image!==''?'Homestay details and cover image saved.':'Homestay details saved.');go('?page=homestays-admin');
+            if (!$photos&&$image!=='') {$q=$pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? AND is_cover=1 LIMIT 1');$q->execute([$id]);$imgId=$q->fetchColumn();if($imgId){$u=$pdo->prepare('UPDATE homestay_images SET image_path=? WHERE image_id=?');$u->execute([$image,$imgId]);}else{$u=$pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,1,0)');$u->execute([$id,$image]);}}
+            $tagIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['tags']??[])))));$pdo->prepare('DELETE FROM homestay_tags WHERE homestay_id=?')->execute([$id]);if($tagIds){$q=$pdo->prepare('INSERT INTO homestay_tags(homestay_id,tag_id) SELECT ?,tag_id FROM tags WHERE tag_id=?');foreach($tagIds as $tagId)$q->execute([$id,$tagId]);}
+            store_homestay_photo_uploads($pdo,$id,$photos);$pdo->commit();
+            foreach($_SESSION['homestay_pending_photos'][$id]??[] as $pending)if(!empty($pending['tmp'])&&is_file($pending['tmp']))@unlink($pending['tmp']);unset($_SESSION['homestay_pending_photos'][$id],$_SESSION['homestay_form_values'][$id],$_SESSION['ai_description_drafts'][$id],$_SESSION['ai_description_errors'][$id]);if($id!==0){foreach($_SESSION['homestay_pending_photos'][0]??[] as $pending)if(!empty($pending['tmp'])&&is_file($pending['tmp']))@unlink($pending['tmp']);unset($_SESSION['homestay_pending_photos'][0],$_SESSION['homestay_form_values'][0],$_SESSION['ai_description_drafts'][0],$_SESSION['ai_description_errors'][0]);}flash('Homestay details, facilities and photos saved.');go('?page=homestays-admin');
+        }
+        if ($action==='delete_homestay') {
+            $id=(int)($_POST['homestay_id']??0);$pdo->beginTransaction();$q=$pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');$q->execute([$id]);
+            if(!$q->fetchColumn()){$pdo->rollBack();flash('Homestay not found.','error');go('?page=homestays-admin');}
+            $q=$pdo->prepare('SELECT (SELECT COUNT(*) FROM bookings WHERE homestay_id=?)+(SELECT COUNT(*) FROM booking_drafts WHERE homestay_id=?)');$q->execute([$id,$id]);
+            if((int)$q->fetchColumn()>0){$q=$pdo->prepare("UPDATE homestays SET status='Inactive' WHERE homestay_id=?");$q->execute([$id]);$pdo->commit();flash('This homestay has booking or draft history, so it was marked unavailable to preserve those records.');go('?page=homestays-admin');}
+            foreach(['blocked_dates','pricing_rules'] as $table){$q=$pdo->prepare("DELETE FROM {$table} WHERE homestay_id=?");$q->execute([$id]);}
+            $q=$pdo->prepare('DELETE FROM homestays WHERE homestay_id=?');$q->execute([$id]);$pdo->commit();flash('Homestay deleted.');go('?page=homestays-admin');
         }
         if ($action==='set_homestay_status') {
             $id=(int)($_POST['homestay_id']??0);$status=$_POST['status']??'';
             if(!in_array($status,['Active','Maintenance','Inactive'],true)) {flash('Choose a valid listing status.','error');go('?page=homestays-admin');}
             $q=$pdo->prepare('UPDATE homestays SET status=? WHERE homestay_id=?');$q->execute([$status,$id]);flash('Homestay status updated.');go('?page=homestays-admin');
         }
-        if ($action==='save_description') {$id=(int)($_POST['homestay_id']??0);$description=trim($_POST['description']??'');if(!$id||strlen($description)>5000){flash('Select a homestay and keep its description under 5,000 characters.','error');go('?page=ai-description');}$q=$pdo->prepare('UPDATE homestays SET description=? WHERE homestay_id=?');$q->execute([$description,$id]);flash('Homestay description saved.');go('?page=ai-description&id='.$id);}
+        if($action==='generate_ai_description'){
+            require_once __DIR__.'/ai-description-service.php';
+            $id=(int)($_POST['homestay_id']??0);$isInline=($_POST['ai_return_page']??'')==='homestay-form';$home=null;
+            if($id>0){$q=$pdo->prepare('SELECT name,city,state,bedrooms,bathrooms,capacity FROM homestays WHERE homestay_id=?');$q->execute([$id]);$home=$q->fetch()?:null;}
+            elseif($isInline){$home=['name'=>trim($_POST['name']??''),'city'=>trim($_POST['city']??''),'state'=>trim($_POST['state']??''),'bedrooms'=>trim((string)($_POST['bedrooms']??'')),'bathrooms'=>trim((string)($_POST['bathrooms']??'')),'capacity'=>trim((string)($_POST['capacity']??''))];}
+            $facilitiesText=trim((string)($_POST['facilities']??''));$notes=trim((string)($_POST['extra_notes']??''));$tone=(string)($_POST['tone']??'Friendly');$photos=$_FILES['photos']??[];
+            if($isInline){
+                $home=['name'=>trim($_POST['name']??''),'city'=>trim($_POST['city']??''),'state'=>trim($_POST['state']??''),'bedrooms'=>trim((string)($_POST['bedrooms']??'')),'bathrooms'=>trim((string)($_POST['bathrooms']??'')),'capacity'=>trim((string)($_POST['capacity']??''))];
+                $tagIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['tags']??[])))));
+                if($tagIds){$marks=implode(',',array_fill(0,count($tagIds),'?'));$q=$pdo->prepare("SELECT tag_name FROM tags WHERE tag_id IN ($marks) ORDER BY tag_name");$q->execute($tagIds);$facilitiesText=implode(', ',array_map(static fn($tag)=>str_replace('_',' ',$tag['tag_name']),$q->fetchAll()));}
+                $_SESSION['homestay_form_values'][$id]=array_intersect_key($_POST,array_flip(['name','state','city','address','description','bedrooms','bathrooms','capacity','base_price','status','tags','extra_notes','tone']));
+                try{$stagedPhotos=stage_homestay_ai_photos($photos,$id);}catch(Throwable $e){$_SESSION['ai_description_errors'][$id]='We could not keep the uploaded photos for this draft. Please choose the photos again; your saved homestay remains unchanged.';go('?page=homestay-form'.($id?'&id='.$id:'').'#description-editor');}
+                $uploadedNow=count(array_filter((array)($photos['error']??[]),static fn($error)=>(int)$error===UPLOAD_ERR_OK))>0;
+                if(!$uploadedNow&&$stagedPhotos){$photos=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];foreach($stagedPhotos as $photo){$photos['name'][]=$photo['name'];$photos['tmp_name'][]=$photo['tmp'];$photos['error'][]=UPLOAD_ERR_OK;$photos['size'][]=filesize($photo['tmp'])?:0;}}
+            }
+            if(!$home){$_SESSION['ai_description_errors'][$id]='Homestay details could not be loaded. Your form values and staged photos are kept; reload the form and retry.';go($isInline?'?page=homestay-form'.($id?'&id='.$id:'').'#description-editor':'?page=ai-description&id='.$id.'#description-editor');}
+            try{$draft=generate_homestay_description($home,$photos,$facilitiesText,$notes,$tone);$_SESSION['ai_description_drafts'][$id]=$draft;unset($_SESSION['ai_description_errors'][$id]);flash('AI suggestions generated. Review and edit the description and suggested facts before saving.');}
+            catch(Throwable $e){error_log('[StayEase AI description] '.$e->getMessage());$_SESSION['ai_description_errors'][$id]=$e->getMessage().' Your form values and staged photos are kept. The saved homestay remains unchanged.';}
+            go($isInline?'?page=homestay-form'.($id?'&id='.$id:'').'#description-editor':'?page=ai-description&id='.$id.'#description-editor');
+        }
+        if ($action==='save_description') {$id=(int)($_POST['homestay_id']??0);$description=trim($_POST['description']??'');$descriptionLength=function_exists('mb_strlen')?mb_strlen($description):strlen($description);if(!$id||$description===''||$descriptionLength>5000){flash('Description must not be empty and cannot exceed 5,000 characters.','error');go('?page=ai-description&id='.$id.'#description-editor');}$q=$pdo->prepare('UPDATE homestays SET description=? WHERE homestay_id=?');$q->execute([$description,$id]);unset($_SESSION['ai_description_drafts'][$id],$_SESSION['ai_description_errors'][$id]);flash('Homestay description saved.');go('?page=ai-description&id='.$id);}
         if ($action==='save_promotion') {
             $id=(int)($_POST['promo_id']??0);$code=strtoupper(trim($_POST['code']??''));$desc=trim($_POST['description']??'');$type=$_POST['discount_type']??'Percent';$value=(float)($_POST['discount_value']??0);$minNights=max(1,(int)($_POST['min_nights']??1));$minAmount=max(0,(float)($_POST['min_amount']??0));$from=$_POST['valid_from']??'';$to=$_POST['valid_to']??'';$limit=(int)($_POST['usage_limit']??0);$status=$_POST['status']??'Active';
             if(!$code||!in_array($type,['Percent','Fixed'],true)||$value<=0||($type==='Percent'&&$value>100)||!$from||!$to||$to<$from||$limit<1||!in_array($status,['Active','Inactive'],true)){flash('Check the promotion code, discount, dates and usage limit.','error');go('?page=promotion-form'.($id?'&id='.$id:''));}
@@ -53,28 +168,62 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             for($day=strtotime($in);$day<strtotime($out);$day=strtotime('+1 day',$day)){$date=date('Y-m-d',$day);$night=(float)$stay['base_price'];foreach($rules as $rule){if($rule['rule_type']==='Seasonal'&&$rule['start_date']<=$date&&$rule['end_date']>=$date)$night*=1+(float)$rule['adjust_percent']/100;if($rule['rule_type']==='Weekend'&&(int)date('N',$day)>=6)$night*=1+(float)$rule['adjust_percent']/100;} $roomTotal+=$night;}
             foreach($rules as $rule)if($rule['rule_type']==='Long Stay'&&$nights>=(int)$rule['min_nights'])$longDiscount=max($longDiscount,$roomTotal*(float)$rule['adjust_percent']/-100);
             $promoId=null;$promoDiscount=0.0;$code=strtoupper(trim($_POST['promo_code']??''));$eligibleTotal=max(0,$roomTotal-$longDiscount);
-            if($code!==''){$q=$pdo->prepare("SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>'Cancelled') used FROM promo_codes p WHERE p.code=? AND p.status='Active' AND p.valid_from<=CURDATE() AND p.valid_to>=CURDATE()");$q->execute([$code]);$promo=$q->fetch();if(!$promo||(int)$promo['used'] >= (int)$promo['usage_limit']||$nights<(int)$promo['min_nights']||$eligibleTotal<(float)$promo['min_amount']){flash('That promo code is invalid, expired, exhausted or does not meet its minimum stay or spend.','error');go('?page=booking-flow&step=review');}$promoId=(int)$promo['promo_id'];$promoDiscount=$promo['discount_type']==='Percent'?$eligibleTotal*(float)$promo['discount_value']/100:min($eligibleTotal,(float)$promo['discount_value']);}
+            if($code!==''){$q=$pdo->prepare("SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>'Cancelled') used FROM promo_codes p WHERE p.code=? AND p.status='Active' AND p.valid_from<=CURDATE() AND p.valid_to>=CURDATE()");$q->execute([$code]);$promo=$q->fetch();if(!$promo||(int)$promo['used'] >= (int)$promo['usage_limit']||$nights<(int)$promo['min_nights']||$eligibleTotal<(float)$promo['min_amount']){flash('That promo code is invalid, expired, exhausted or does not meet its minimum stay or spend.','error');$reviewBack=['page'=>'booking-flow','step'=>'review','homestay_id'=>(int)($_POST['homestay_id']??0),'check_in'=>(string)($_POST['check_in']??''),'check_out'=>(string)($_POST['check_out']??''),'guests'=>(int)($_POST['guests']??1),'draft'=>(int)($_POST['draft_id']??0),'promo_code'=>$code];go('?'.http_build_query($reviewBack));}$promoId=(int)$promo['promo_id'];$promoDiscount=$promo['discount_type']==='Percent'?$eligibleTotal*(float)$promo['discount_value']/100:min($eligibleTotal,(float)$promo['discount_value']);}
             $total=max(0,$eligibleTotal-$promoDiscount);$userId=(int)current_user()['user_id'];
             if(current_user()['role']==='Staff'){$target=(int)($_POST['customer_id']??0);$q=$pdo->prepare("SELECT user_id FROM users WHERE user_id=? AND role='User' AND status='Active'");$q->execute([$target]);if(!$q->fetchColumn()){flash('Select an active customer account for this staff booking.','error');go('?page=booking-flow&step=dates');}$userId=$target;}
             $createdBy=$source==='Online'?null:(int)current_user()['user_id'];
-            $pdo->beginTransaction();$lock=$pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');$lock->execute([$home]);$q=$pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ? FOR UPDATE");$q->execute([$home,$out,$in]);if($q->fetch()){ $pdo->rollBack();flash('Those dates were just booked. Choose another date range.','error');go('?page=booking-flow&step=dates');}
-            $q=$pdo->prepare('INSERT INTO bookings(user_id,homestay_id,promo_id,created_by,check_in,check_out,guests,room_total,rule_discount,promo_discount,total_price,status,booking_source) VALUES(?,?,?,?,?,?,?,?,?,?,?,\'Pending\',?)');$q->execute([$userId,$home,$promoId,$createdBy,$in,$out,$guests,$roomTotal,$longDiscount,$promoDiscount,$total,$source]);$bookingId=(int)$pdo->lastInsertId();$pdo->commit();
+            $pdo->beginTransaction();$lock=$pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');$lock->execute([$home]);$q=$pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ? FOR UPDATE");$q->execute([$home,$out,$in]);if($q->fetch()){ $pdo->rollBack();flash('Those dates were just booked. Choose another date range.','error');go('?page=booking-flow&step=dates');}$blockedCheck=$pdo->prepare("SELECT block_id FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ? FOR UPDATE");$blockedCheck->execute([$home,$out,$in]);if($blockedCheck->fetch()){$pdo->rollBack();flash('Those dates have just been blocked. Choose another date range.','error');go('?page=booking-flow&step=dates');}
+            $q=$pdo->prepare('INSERT INTO bookings(user_id,homestay_id,promo_id,created_by,check_in,check_out,guests,room_total,rule_discount,promo_discount,total_price,special_requests,status,booking_source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,\'Pending\',?)');$q->execute([$userId,$home,$promoId,$createdBy,$in,$out,$guests,$roomTotal,$longDiscount,$promoDiscount,$total,trim($_POST['special_requests']??'')?:null,$source]);$bookingId=(int)$pdo->lastInsertId();$pdo->commit();
             if(!empty($_POST['draft_id'])){$q=$pdo->prepare('DELETE FROM booking_drafts WHERE draft_id=? AND user_id=?');$q->execute([(int)$_POST['draft_id'],$userId]);}
-            flash('Booking created. Submit payment to complete the request.');go('?page=my-booking&id='.$bookingId);
+            flash('Booking created. Complete the payment request below.');go(current_user()['role']==='Staff'?'?page=booking-detail&id='.$bookingId:'?page=payments-customer&booking_id='.$bookingId.'#payment-booking-'.$bookingId);
         }
         if ($action==='change_booking_status') {$id=(int)($_POST['booking_id']??0);$status=$_POST['status']??'';if(!in_array($status,['Pending','Confirmed','Checked-in','Checked-out','Cancelled'],true)){flash('Choose a valid booking status.','error');go('?page=booking-history');}$q=$pdo->prepare('UPDATE bookings SET status=?,cancelled_at=IF(?=\'Cancelled\',NOW(),NULL) WHERE booking_id=?');$q->execute([$status,$status,$id]);flash('Booking status updated.');go('?page=booking-detail&id='.$id);}
         if ($action==='cancel_booking') {$id=(int)($_POST['booking_id']??0);$q=$pdo->prepare("UPDATE bookings SET status='Cancelled',cancelled_at=NOW(),cancel_reason='Cancelled by customer' WHERE booking_id=? AND user_id=? AND status IN ('Pending','Confirmed')");$q->execute([$id,current_user()['user_id']]);flash($q->rowCount()?'Booking cancelled. Contact StayEase if you have already paid.':'This booking can no longer be cancelled online.','error');go('?page=my-booking&id='.$id);}
-        if ($action==='create_block') {$home=(int)($_POST['homestay_id']??0);$start=$_POST['start_date']??'';$end=$_POST['end_date']??'';$reason=$_POST['reason']??'Other';$note=trim($_POST['note']??'');if(!$start||$start<date('Y-m-d')||!$end||$end<$start||!in_array($reason,['Maintenance','Company Use','Other'],true)){flash('Enter a valid future blocked date range and reason.','error');go('?page=blocked-date-form');}$pdo->beginTransaction();$lock=$pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');$lock->execute([$home]);if(!$lock->fetch()){$pdo->rollBack();flash('Homestay not found.','error');go('?page=blocked-date-form');}$q=$pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in <= ? AND check_out > ? FOR UPDATE");$q->execute([$home,$end,$start]);if($q->fetch()){$pdo->rollBack();flash('This range overlaps an active booking.','error');go('?page=blocked-date-form');}$q=$pdo->prepare('INSERT INTO blocked_dates(homestay_id,created_by,start_date,end_date,reason,note) VALUES(?,?,?,?,?,?)');$q->execute([$home,current_user()['user_id'],$start,$end,$reason,$note?:null]);$pdo->commit();flash('Dates blocked.');go('?page=availability-calendar');}
+        if ($action==='create_block' || $action==='update_block') {
+            $blockId=(int)($_POST['block_id']??0);$home=(int)($_POST['homestay_id']??0);$start=$_POST['start_date']??'';$end=$_POST['end_date']??'';$reason=$_POST['reason']??'Other';$note=trim($_POST['note']??'');
+            if(($action==='update_block'&&!$blockId)||!$start||$start<date('Y-m-d')||!$end||$end<$start||!in_array($reason,['Maintenance','Company Use','Other'],true)){flash('Enter a valid future blocked date range and reason.','error');go('?page=blocked-date-form'.($blockId?'&id='.$blockId:''));}
+            $pdo->beginTransaction();$lock=$pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');$lock->execute([$home]);
+            if(!$lock->fetch()){$pdo->rollBack();flash('Homestay not found.','error');go('?page=blocked-date-form'.($blockId?'&id='.$blockId:''));}
+            if($action==='update_block'){$q=$pdo->prepare("SELECT block_id FROM blocked_dates WHERE block_id=? AND status='Active' FOR UPDATE");$q->execute([$blockId]);if(!$q->fetchColumn()){$pdo->rollBack();flash('Active date block not found.','error');go('?page=availability-calendar');}}
+            $q=$pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in <= ? AND check_out > ? FOR UPDATE");$q->execute([$home,$end,$start]);
+            if($q->fetch()){$pdo->rollBack();flash('This range overlaps an active booking.','error');go('?page=blocked-date-form'.($blockId?'&id='.$blockId:''));}
+            $q=$pdo->prepare("SELECT block_id FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date<=? AND end_date>=? AND block_id<>? LIMIT 1");$q->execute([$home,$end,$start,$blockId]);
+            if($q->fetchColumn()){$pdo->rollBack();flash('This range overlaps another active date block.','error');go('?page=blocked-date-form'.($blockId?'&id='.$blockId:''));}
+            if($action==='update_block'){$q=$pdo->prepare("UPDATE blocked_dates SET homestay_id=?,start_date=?,end_date=?,reason=?,note=? WHERE block_id=? AND status='Active'");$q->execute([$home,$start,$end,$reason,$note?:null,$blockId]);$success='Blocked dates updated.';}
+            else{$q=$pdo->prepare('INSERT INTO blocked_dates(homestay_id,created_by,start_date,end_date,reason,note) VALUES(?,?,?,?,?,?)');$q->execute([$home,current_user()['user_id'],$start,$end,$reason,$note?:null]);$success='Dates blocked.';}
+            $pdo->commit();flash($success);go('?page=availability-calendar&homestay_id='.$home);
+        }
         if ($action==='remove_block') {$id=(int)($_POST['block_id']??0);$q=$pdo->prepare("UPDATE blocked_dates SET status='Removed' WHERE block_id=?");$q->execute([$id]);flash('Blocked dates removed.');go('?page=availability-calendar');}
-        if ($action==='submit_payment') {$booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference=trim($_POST['reference_no']??'');$methods=['Online Banking','E-Wallet','Bank Transfer','Cash'];$q=$pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?)');$q->execute([$booking,current_user()['user_id'],current_user()['role']==='Staff']);$row=$q->fetch();if(!$row||!in_array($method,$methods,true)||$row['status']==='Cancelled'){flash('Choose a valid booking and payment method.','error');go('?page=payments-customer');}$q=$pdo->prepare("SELECT COUNT(*) FROM payments WHERE booking_id=? AND status='Pending'");$q->execute([$booking]);if((int)$q->fetchColumn()){flash('A payment for this booking is already awaiting staff verification.','error');go('?page=payments-customer');}$q=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND status='Paid'");$q->execute([$booking]);$paid=(float)$q->fetchColumn();$due=(float)$row['total_price']-$paid;if($due<=0){flash('This booking has no outstanding balance.','error');go('?page=payments-customer');}$type=$paid>0?'Balance':'Full';$q=$pdo->prepare("INSERT INTO payments(booking_id,amount,payment_type,payment_method,reference_no,status) VALUES(?,?,?,?,?, 'Pending')");$q->execute([$booking,$due,$type,$method,$reference?:null]);flash('Payment submitted for staff verification.');go('?page=payments-customer');}
-        if ($action==='verify_payment') {$id=(int)($_POST['payment_id']??0);$status=$_POST['status']??'';if(!in_array($status,['Paid','Rejected'],true)){flash('Choose Paid or Rejected.','error');go('?page=payments-admin');}$pdo->beginTransaction();$q=$pdo->prepare('UPDATE payments SET status=?,verified_by=?,paid_at=IF(?=\'Paid\',NOW(),paid_at) WHERE payment_id=? AND status=\'Pending\'');$q->execute([$status,current_user()['user_id'],$status,$id]);if($status==='Paid'&&$q->rowCount()){$q2=$pdo->prepare('SELECT booking_id FROM payments WHERE payment_id=?');$q2->execute([$id]);$booking=(int)$q2->fetchColumn();$q3=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND status='Paid'");$q3->execute([$booking]);$q4=$pdo->prepare('SELECT total_price FROM bookings WHERE booking_id=?');$q4->execute([$booking]);if((float)$q3->fetchColumn()>=(float)$q4->fetchColumn()){$u=$pdo->prepare("UPDATE bookings SET status='Confirmed' WHERE booking_id=? AND status='Pending'");$u->execute([$booking]);}}$pdo->commit();flash('Payment review saved.');go('?page=payments-admin');}
+        if ($action==='submit_payment') {
+            $booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference=trim($_POST['reference_no']??'');$methods=['Credit/Debit Card','Online Banking','E-Wallet','Cash'];
+            $paymentReturn='?page=payments-customer&booking_id='.$booking.'#payment-booking-'.$booking;
+            $q=$pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?)');$q->execute([$booking,current_user()['user_id'],current_user()['role']==='Staff']);$row=$q->fetch();
+            if(!$row||!in_array($method,$methods,true)||$row['status']==='Cancelled'){flash('Choose a valid booking and payment method.','error');go($paymentReturn);}
+            $q=$pdo->prepare("SELECT COUNT(*) FROM payments WHERE booking_id=? AND status='Pending'");$q->execute([$booking]);if((int)$q->fetchColumn()){flash('A payment for this booking is already awaiting staff verification.','error');go($paymentReturn);}
+            $q=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND status='Paid'");$q->execute([$booking]);$paid=(float)$q->fetchColumn();$due=(float)$row['total_price']-$paid;if($due<=0){flash('This booking has no outstanding balance.','error');go($paymentReturn);}
+            $type=$paid>0?'Balance':'Full';$q=$pdo->prepare("INSERT INTO payments(booking_id,amount,payment_type,payment_method,reference_no,status) VALUES(?,?,?,?,?, 'Pending')");$q->execute([$booking,$due,$type,$method,$reference?:null]);flash('Payment submitted for staff verification.');go($paymentReturn);
+        }
+        if ($action==='cancel_payment') {$paymentId=(int)($_POST['payment_id']??0);$q=$pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE p.payment_id=? AND p.status='Pending' AND b.user_id=?");$q->execute([$paymentId,current_user()['user_id']]);flash($q->rowCount()?'Pending payment cancelled.':'This pending payment can no longer be cancelled.',$q->rowCount()?'success':'error');go('?page=payments-customer');}
+        if ($action==='verify_payment') {$id=(int)($_POST['payment_id']??0);$status=$_POST['status']??'';if(!in_array($status,['Paid','Rejected'],true)){flash('Choose Paid or Rejected.','error');go('?page=payments-admin');}$pdo->beginTransaction();$q=$pdo->prepare('UPDATE payments SET status=?,verified_by=?,paid_at=IF(?=\'Paid\',NOW(),paid_at) WHERE payment_id=? AND status=\'Pending\'');$q->execute([$status,current_user()['user_id'],$status,$id]);$changed=$q->rowCount()===1;if($status==='Paid'&&$changed){$q2=$pdo->prepare('SELECT booking_id FROM payments WHERE payment_id=?');$q2->execute([$id]);$booking=(int)$q2->fetchColumn();$q3=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND status='Paid'");$q3->execute([$booking]);$q4=$pdo->prepare('SELECT total_price FROM bookings WHERE booking_id=?');$q4->execute([$booking]);if((float)$q3->fetchColumn()>=(float)$q4->fetchColumn()){$u=$pdo->prepare("UPDATE bookings SET status='Confirmed' WHERE booking_id=? AND status='Pending'");$u->execute([$booking]);}}$pdo->commit();flash($changed?($status==='Paid'?'Payment approved.':'Payment rejected.'):'This payment was already reviewed.',$changed?'success':'error');go('?page=payments-admin');}
         if ($action==='refund_payment') {$id=(int)($_POST['payment_id']??0);$amount=(float)($_POST['refund_amount']??0);$note=trim($_POST['remarks']??'');$q=$pdo->prepare("SELECT amount,status FROM payments WHERE payment_id=?");$q->execute([$id]);$payment=$q->fetch();if(!$payment||$payment['status']!=='Paid'||$amount<=0||$amount>(float)$payment['amount']){flash('Refund must be greater than zero and cannot exceed the paid amount.','error');go('?page=payments-admin');}$q=$pdo->prepare("UPDATE payments SET status='Refunded',refund_amount=?,remarks=?,verified_by=? WHERE payment_id=?");$q->execute([$amount,$note?:null,current_user()['user_id'],$id]);flash('Refund recorded.');go('?page=payments-admin');}
         if ($action==='save_review') {$booking=(int)($_POST['booking_id']??0);$rating=(int)($_POST['rating']??0);$comment=trim($_POST['comment']??'');$q=$pdo->prepare("SELECT booking_id FROM bookings WHERE booking_id=? AND user_id=? AND status='Checked-out'");$q->execute([$booking,current_user()['user_id']]);if(!$q->fetchColumn()||$rating<1||$rating>5||strlen($comment)<5){flash('Reviews require a completed stay, a 1–5 star rating and a short comment.','error');go('?page=reviews-customer');}$q=$pdo->prepare('INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,\'Visible\') ON DUPLICATE KEY UPDATE rating=VALUES(rating),comment=VALUES(comment)');$q->execute([$booking,$rating,$comment]);flash('Your review was saved.');go('?page=reviews-customer');}
         if ($action==='moderate_review') {$id=(int)($_POST['review_id']??0);$status=($_POST['status']??'')==='Hidden'?'Hidden':'Visible';$q=$pdo->prepare('UPDATE reviews SET status=? WHERE review_id=?');$q->execute([$status,$id]);flash('Review visibility updated.');go('?page=reviews-admin');}
         if ($action==='reply_review') {$id=(int)($_POST['review_id']??0);$reply=trim($_POST['staff_reply']??'');if(!$reply){flash('Enter a reply before saving.','error');go('?page=reviews-admin');}$q=$pdo->prepare('UPDATE reviews SET staff_reply=?,replied_by=?,replied_at=NOW() WHERE review_id=?');$q->execute([$reply,current_user()['user_id'],$id]);flash('Reply saved.');go('?page=reviews-admin');}
     } catch (Throwable $e) {
         if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
+        if($action==='save_homestay'){
+            $formId=(int)($_POST['homestay_id']??0);$_SESSION['homestay_form_values'][$formId]=array_intersect_key($_POST,array_flip(['name','state','city','address','description','bedrooms','bathrooms','capacity','base_price','status','tags','extra_notes','tone']));
+            $reference=bin2hex(random_bytes(4));error_log('[StayEase save_homestay] reference='.$reference.' '.get_class($e).': '.$e->getMessage());
+            try{stage_homestay_ai_photos($_FILES['photos']??[],$formId);}catch(Throwable $photoError){error_log('[StayEase save_homestay] photo preservation failed for reference='.$reference.': '.$photoError->getMessage());}
+            $reason=$e instanceof PDOException?'The database rejected the save.':'The server could not finish saving the listing.';flash($reason.' Your form details and staged photos have been kept. Reference '.$reference.'.','error');go('?page=homestay-form'.($formId?'&id='.$formId:''));
+        }
+        if($action==='generate_ai_description'&&($_POST['ai_return_page']??'')==='homestay-form'){
+            $inlineId=(int)($_POST['homestay_id']??0);$_SESSION['homestay_form_values'][$inlineId]=array_intersect_key($_POST,array_flip(['name','state','city','address','description','bedrooms','bathrooms','capacity','base_price','status','tags','extra_notes','tone']));
+            $_SESSION['ai_description_errors'][$inlineId]='The description could not be generated, but your property details are still here. Check the message and try again.';
+            try{stage_homestay_ai_photos($_FILES['photos']??[],$inlineId);}catch(Throwable $photoError){$_SESSION['ai_description_errors'][$inlineId]='Your property details are preserved, but the photos could not be kept. Please select the photos again and retry.';}
+            go('?page=homestay-form'.($inlineId?'&id='.$inlineId:'').'#description-editor');
+        }
         flash('Could not complete that action. Check the information and try again.','error');
-        go('?page='.match($action){'save_homestay','set_homestay_status'=>'homestays-admin','save_description'=>'ai-description','save_promotion','set_promotion_status'=>'promotions','save_pricing_rule','set_pricing_rule_status'=>'pricing-rules','create_booking','change_booking_status'=>'booking-history','cancel_booking'=>'bookings','create_block','remove_block'=>'availability-calendar','submit_payment','verify_payment','refund_payment'=>'payments-admin','save_review','moderate_review','reply_review'=>'reviews-customer','save_profile'=>'profile',default=>'home'});
+        go('?page='.match($action){'save_homestay','set_homestay_status','delete_homestay'=>'homestays-admin','save_description','generate_ai_description'=>'ai-description','save_promotion','set_promotion_status'=>'promotions','save_pricing_rule','set_pricing_rule_status'=>'pricing-rules','create_booking','change_booking_status'=>'booking-history','cancel_booking'=>'bookings','create_block','update_block','remove_block'=>'availability-calendar','submit_payment','cancel_payment'=>'payments-customer','verify_payment','refund_payment'=>'payments-admin','save_review','moderate_review','reply_review'=>'reviews-customer','save_profile','change_password','deactivate_account'=>'profile',default=>'home'});
     }
 }

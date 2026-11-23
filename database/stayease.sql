@@ -33,6 +33,7 @@ CREATE TABLE users (
   email          VARCHAR(100)  NOT NULL,
   password_hash  VARCHAR(255)  NOT NULL,          -- password_hash() output, never plain text
   phone          VARCHAR(20)   NOT NULL,
+  travel_preference VARCHAR(255) NULL,
   role           ENUM('User','Staff')      NOT NULL DEFAULT 'User',
   status         ENUM('Active','Inactive') NOT NULL DEFAULT 'Active',   -- Inactive = soft delete / banned
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -160,6 +161,7 @@ CREATE TABLE bookings (
   rule_discount   DECIMAL(10,2) NOT NULL DEFAULT 0,   -- Long Stay discount
   promo_discount  DECIMAL(10,2) NOT NULL DEFAULT 0,   -- promo code discount
   total_price     DECIMAL(10,2) NOT NULL,         -- = room_total - rule_discount - promo_discount
+  special_requests VARCHAR(500) NULL,
   status          ENUM('Pending','Confirmed','Checked-in','Checked-out','Cancelled') NOT NULL DEFAULT 'Pending',
   booking_source  ENUM('Online','Walk-in','Phone') NOT NULL DEFAULT 'Online',
   cancel_reason   VARCHAR(255) NULL,
@@ -228,7 +230,7 @@ CREATE TABLE payments (
   verified_by     INT UNSIGNED  NULL,             -- staff who approved / rejected
   amount          DECIMAL(10,2) NOT NULL,
   payment_type    ENUM('Deposit','Full','Balance') NOT NULL,
-  payment_method  ENUM('Online Banking','E-Wallet','Bank Transfer','Cash') NOT NULL,
+  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash') NOT NULL,
   reference_no    VARCHAR(50)   NULL,
   proof_path      VARCHAR(255)  NULL,             -- uploaded transfer slip (path only)
   status          ENUM('Pending','Paid','Rejected','Void','Refunded') NOT NULL DEFAULT 'Pending',
@@ -299,23 +301,41 @@ INSERT INTO users (user_id, full_name, email, password_hash, phone, role, status
 (8, 'Kevin Ong', 'kevin@example.com', '$2y$10$9sNlyfcpBfyaCUMGWvtQzO.UPtiW5WTeJQhv/Qytukx7pznSOKQuy', '014-6667788', 'User', 'Inactive');
 
 INSERT INTO homestays (homestay_id, name, state, city, address, description, bedrooms, bathrooms, capacity, base_price, status) VALUES
-(1, 'The Tides Langkawi', 'Kedah', 'Langkawi', 'Jalan Pantai Cenang, 07000 Langkawi', NULL, 3, 3, 6, 450.00, 'Active'),
-(2, 'Sawah Padi Cottage', 'Kedah', 'Alor Setar', 'Kampung Gunung, 05150 Alor Setar', NULL, 2, 1, 4, 280.00, 'Active'),
-(3, 'Kasih Heritage Loft', 'Penang', 'George Town', 'Lebuh Armenian, 10200 George Town', NULL, 2, 2, 4, 320.00, 'Active'),
-(4, 'Bukit Hijau Hillside House', 'Penang', 'Balik Pulau', 'Jalan Bukit Genting, 11000 Balik Pulau', NULL, 3, 2, 5, 380.00, 'Active'),
-(5, 'Sora Glasshouse', 'Pahang', 'Cameron Highlands', 'Jalan Tringkap, 39000 Brinchang', NULL, 2, 1, 4, 350.00, 'Active'),
-(6, 'Awan Rainforest House', 'Pahang', 'Janda Baik', 'Kampung Cherok Paku, 28750 Bentong', NULL, 3, 2, 6, 420.00, 'Active'),
-(7, 'Gua Villa Ipoh', 'Perak', 'Ipoh', 'Jalan Gunung Rapat, 31350 Ipoh', NULL, 3, 2, 5, 300.00, 'Active'),
-(8, 'Sekinchan Paddy Cabin', 'Selangor', 'Sekinchan', 'Jalan Sawah Sempadan, 45400 Sekinchan', NULL, 2, 1, 4, 260.00, 'Active'),
-(9, 'Riverside Melaka Townhouse', 'Melaka', 'Melaka City', 'Jalan Kampung Hulu, 75200 Melaka', NULL, 3, 2, 6, 340.00, 'Active'),
-(10, 'Desaru Beach House', 'Johor', 'Desaru', 'Jalan Pantai Desaru, 81930 Kota Tinggi', NULL, 4, 3, 8, 400.00, 'Active'),
-(11, 'Kinabalu Seaview Suite', 'Sabah', 'Kota Kinabalu', 'Jalan Tun Fuad Stephens, 88000 Kota Kinabalu', NULL, 1, 1, 3, 360.00, 'Active'),
-(12, 'Semporna Island Cabin', 'Sabah', 'Semporna', 'Jalan Bandar Baru, 91300 Semporna', NULL, 2, 1, 4, 500.00, 'Maintenance');
+(1, '4Balance Homestay OUG', 'Kuala Lumpur', 'OUG', '6, Jalan Awan Selimpat, Taman Yarl, 58200 Kuala Lumpur', 'A six-bedroom bungalow for up to 22 guests in OUG. The official listing highlights a BBQ pit, foosball and a gym corner.', 6, 4, 22, 1288.00, 'Active'),
+(2, 'Societe Suites Hartamas · One Bedroom', 'Kuala Lumpur', 'Desa Sri Hartamas', 'Menara SCP Societe, 23, Jalan 19/70a, Desa Sri Hartamas, 50480 Kuala Lumpur', 'A 60 m² serviced suite for two, with a separate bedroom and living area, king bed, kitchenette, microwave, washer and dryer, high-speed Wi-Fi and complimentary parking.', 1, 1, 2, 220.00, 'Active'),
+(3, 'The Ooak Suites · One Bedroom', 'Kuala Lumpur', 'Mont Kiara', 'The Ooak @ Kiara 163, No. 5, Jalan Kiara 4, Mont Kiara, 50480 Kuala Lumpur', 'A 76 m² one-bedroom suite for up to four guests, with a separate bedroom and living area, kitchenette, in-suite washer and dryer, high-speed Wi-Fi and complimentary parking. The residence also lists a rooftop sky pool.', 1, 1, 4, 210.00, 'Active'),
+(4, 'Sample property 4 (inactive)', 'Penang', 'Balik Pulau', 'Sample record', NULL, 3, 2, 5, 380.00, 'Inactive'),
+(5, 'Sample property 5 (inactive)', 'Pahang', 'Cameron Highlands', 'Sample record', NULL, 2, 1, 4, 350.00, 'Inactive'),
+(6, 'Sample property 6 (inactive)', 'Pahang', 'Janda Baik', 'Sample record', NULL, 3, 2, 6, 420.00, 'Inactive'),
+(7, 'Sample property 7 (inactive)', 'Perak', 'Ipoh', 'Sample record', NULL, 3, 2, 5, 300.00, 'Inactive'),
+(8, 'Sample property 8 (inactive)', 'Selangor', 'Sekinchan', 'Sample record', NULL, 2, 1, 4, 260.00, 'Inactive'),
+(9, 'Sample property 9 (inactive)', 'Melaka', 'Melaka City', 'Sample record', NULL, 3, 2, 6, 340.00, 'Inactive'),
+(10, 'Sample property 10 (inactive)', 'Johor', 'Desaru', 'Sample record', NULL, 4, 3, 8, 400.00, 'Inactive'),
+(11, 'Sample property 11 (inactive)', 'Sabah', 'Kota Kinabalu', 'Sample record', NULL, 1, 1, 3, 360.00, 'Inactive'),
+(12, 'Sample property 12 (inactive)', 'Sabah', 'Semporna', 'Sample record', NULL, 2, 1, 4, 500.00, 'Inactive');
+
+INSERT INTO homestays (homestay_id, name, state, city, address, description, bedrooms, bathrooms, capacity, base_price, status) VALUES
+(13, '4Balance Homestay Seapark', 'Selangor', 'Petaling Jaya', 'Seapark, Petaling Jaya, Selangor', 'A modern three-bedroom whole-home stay in Seapark, Petaling Jaya, for up to 14 guests. The official listing highlights VR gaming, Nintendo Switch, karaoke, a kitchen, free Wi-Fi and parking. The neighbourhood has cafes and local dining nearby.', 3, 2, 14, 588.00, 'Active');
 
 INSERT INTO homestay_images (homestay_id, image_path, is_cover, sort_order) VALUES
-(1, 'uploads/homestays/1/cover.jpg', 1, 0),
-(2, 'uploads/homestays/2/cover.jpg', 1, 0),
-(3, 'uploads/homestays/3/cover.jpg', 1, 0),
+(1, 'uploads/homestays/1/photo-01.webp', 1, 0),
+(1, 'uploads/homestays/1/photo-02.webp', 0, 1),
+(1, 'uploads/homestays/1/photo-03.webp', 0, 2),
+(1, 'uploads/homestays/1/photo-04.webp', 0, 3),
+(1, 'uploads/homestays/1/photo-05.webp', 0, 4),
+(2, 'uploads/homestays/2/photo-01.jpg', 1, 0),
+(2, 'uploads/homestays/2/photo-02.jpg', 0, 1),
+(2, 'uploads/homestays/2/photo-03.webp', 0, 2),
+(2, 'uploads/homestays/2/photo-04.jpg', 0, 3),
+(3, 'uploads/homestays/3/photo-01.jpg', 1, 0),
+(3, 'uploads/homestays/3/photo-02.jpg', 0, 1),
+(3, 'uploads/homestays/3/photo-03.jpg', 0, 2),
+(3, 'uploads/homestays/3/photo-04.jpg', 0, 3),
+(13, 'uploads/homestays/13/seapark-photo-01.jpg', 1, 0),
+(13, 'uploads/homestays/13/seapark-photo-02.webp', 0, 1),
+(13, 'uploads/homestays/13/seapark-photo-03.webp', 0, 2),
+(13, 'uploads/homestays/13/seapark-photo-04.webp', 0, 3),
+(13, 'uploads/homestays/13/seapark-photo-05.webp', 0, 4),
 (4, 'uploads/homestays/4/cover.jpg', 1, 0),
 (5, 'uploads/homestays/5/cover.jpg', 1, 0),
 (6, 'uploads/homestays/6/cover.jpg', 1, 0),
@@ -325,7 +345,6 @@ INSERT INTO homestay_images (homestay_id, image_path, is_cover, sort_order) VALU
 (10, 'uploads/homestays/10/cover.jpg', 1, 0),
 (11, 'uploads/homestays/11/cover.jpg', 1, 0),
 (12, 'uploads/homestays/12/cover.jpg', 1, 0);
-
 INSERT INTO tags (tag_id, tag_name) VALUES
 (1, 'beachfront'),
 (2, 'quiet'),
@@ -336,51 +355,20 @@ INSERT INTO tags (tag_id, tag_name) VALUES
 (7, 'nature'),
 (8, 'wifi'),
 (9, 'kitchen'),
-(10, 'romantic');
+(10, 'romantic'),
+(11, 'bbq'),
+(12, 'free_parking'),
+(13, 'foosball'),
+(14, 'gym'),
+(15, 'laundry'),
+(16, 'balcony'),
+(17, 'sky_pool');
 
 INSERT INTO homestay_tags (homestay_id, tag_id) VALUES
-(1, 1),
-(1, 5),
-(1, 3),
-(1, 8),
-(2, 2),
-(2, 7),
-(2, 9),
-(3, 6),
-(3, 8),
-(3, 9),
-(3, 10),
-(4, 2),
-(4, 7),
-(4, 3),
-(4, 4),
-(5, 10),
-(5, 7),
-(5, 2),
-(6, 7),
-(6, 5),
-(6, 3),
-(6, 4),
-(7, 2),
-(7, 9),
-(7, 3),
-(7, 8),
-(8, 2),
-(8, 7),
-(8, 4),
-(9, 6),
-(9, 3),
-(9, 8),
-(9, 9),
-(10, 1),
-(10, 5),
-(10, 3),
-(11, 6),
-(11, 10),
-(11, 8),
-(12, 1),
-(12, 10),
-(12, 2);
+(1, 3), (1, 4), (1, 8), (1, 9), (1, 11), (1, 12), (1, 13), (1, 14),
+(2, 6), (2, 8), (2, 9), (2, 15),
+(3, 6), (3, 8), (3, 9), (3, 15), (3, 16), (3, 17);
+INSERT INTO homestay_tags (homestay_id, tag_id) VALUES (13, 3), (13, 6), (13, 8), (13, 9), (13, 12);
 
 INSERT INTO promo_codes (promo_id, code, description, discount_type, discount_value, min_nights, min_amount, valid_from, valid_to, usage_limit, status) VALUES
 (1, 'WELCOME10', '10% off for any stay', 'Percent', 10.00, 1, 200.00, '2026-01-01', '2026-12-31', 100, 'Active'),
@@ -428,9 +416,9 @@ INSERT INTO payments (booking_id, verified_by, amount, payment_type, payment_met
 (12, 1, 30.00, 'Balance', 'Cash', NULL, 'Void', 0, 'Entered by mistake', NULL);
 
 INSERT INTO reviews (booking_id, replied_by, rating, comment, status, staff_reply, replied_at) VALUES
-(1, 1, 5, 'Beautiful villa, the pool was amazing and the kids loved it. Very clean.', 'Visible', 'Thank you for staying with us, Alya!', NOW()),
-(2, NULL, 4, 'Peaceful rainforest setting. A bit far from town but worth it.', 'Visible', NULL, NULL),
-(3, 2, 5, 'Great location in the heart of George Town. Easy walking to the food stalls.', 'Visible', 'Glad you enjoyed it!', NOW()),
-(4, 1, 2, 'House was nice but the air conditioner in the master room was not cold and the check-in was late.', 'Visible', 'We are sorry about the aircond issue. It has been serviced.', NOW()),
-(5, NULL, 4, 'Quiet and relaxing, good for a short break.', 'Visible', NULL, NULL),
+(1, 1, 5, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
+(2, NULL, 4, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
+(3, 2, 5, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
+(4, 1, 2, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
+(5, NULL, 4, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
 (12, NULL, 1, 'Rude comment removed by staff.', 'Hidden', NULL, NULL);
