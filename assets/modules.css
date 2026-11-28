@@ -282,6 +282,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .calendar-day-price{font-size:12px;}
 .customer-calendar-actions{justify-content:space-between;}
 .customer-calendar-actions>*{max-width:none;}
+
+/* Give the dedicated customer booking calendar the broad layout marked in the reference. */
+.module-page.booking-flow-page{width:min(calc(100% - 48px),1516px);max-width:1516px;padding-inline:16px;}
+.booking-flow-page .customer-calendar-panel{width:100%;max-width:none;margin:28px 0 20px;}
+.booking-flow-page .customer-calendar-grid{width:100%;max-width:none;grid-template-columns:repeat(7,minmax(0,1fr));}
+@media(max-width:700px){.module-page.booking-flow-page{width:calc(100% - 24px);padding-inline:12px;}.booking-flow-page .customer-calendar-grid{gap:5px;}.booking-flow-page .calendar-search-form .mock-field,.booking-flow-page .calendar-search-form input,.booking-flow-page .calendar-search-form select{min-width:0;box-sizing:border-box;}}
+.review-property-filter{display:flex;align-items:end;gap:12px;max-width:660px;margin:-8px 0 22px;}
+.review-property-filter .mock-field{flex:1;min-width:0;}
+.review-property-filter select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--sand);border-radius:var(--control-radius);background:#fbf8f1;color:var(--text-primary);}
+@media(max-width:620px){.review-property-filter{align-items:stretch;flex-direction:column;margin-top:0;}.review-property-filter .mock-button{width:100%;}}
 .tag-list{list-style:none;padding:0;}
 .tag-list li{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--text-primary);}
 .tag-list li>span{display:inline-flex;align-items:center;justify-content:center;width:18px;height:20px;flex:0 0 18px;padding:0;background:transparent!important;border:0!important;border-radius:0!important;color:#111!important;font:700 18px/1 Arial,sans-serif;}
@@ -332,3 +342,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .customer-calendar-day>span{font-size:16px;}
 .customer-calendar-day small{font-size:11px;}
 @media(max-width:700px){.customer-calendar-day{height:68px;min-height:68px;padding:6px 4px;}.customer-calendar-day>span{font-size:14px;}.customer-calendar-day small,.calendar-day-price{font-size:8px;}}
+.home-search-field .search-input-row select{flex:1;appearance:auto;cursor:pointer;}
+.booking-filter-row{margin:-8px 0 17px;}
+.booking-filter-row select{min-width:min(280px,100%);flex:1;}
+.toolbar-row .mock-button{min-height:44px;}
+.pricing-rule-form-page{max-width:980px;}
+@media(max-width:700px){.booking-filter-row select{min-width:100%;}.booking-filter-row>*{flex:1 1 100%;}}

@@ -20,6 +20,25 @@ document.addEventListener('DOMContentLoaded',()=>{
     location.assign(fallback);
   }));
 
+  const staffToggle=document.querySelector('[data-staff-sidebar-toggle]');
+  if(staffToggle){
+    const collapsed=localStorage.getItem('stayeaseStaffMenuCollapsed')==='true';
+    document.body.classList.toggle('staff-sidebar-collapsed',collapsed);
+    const syncStaffToggle=()=>{
+      const isCollapsed=document.body.classList.contains('staff-sidebar-collapsed');
+      staffToggle.setAttribute('aria-expanded',String(!isCollapsed));
+      staffToggle.setAttribute('aria-label',isCollapsed?'Expand management menu':'Collapse management menu');
+      staffToggle.title=isCollapsed?'Expand management menu':'Collapse management menu';
+      staffToggle.textContent=isCollapsed?'›':'‹';
+    };
+    syncStaffToggle();
+    staffToggle.addEventListener('click',()=>{
+      const isCollapsed=document.body.classList.toggle('staff-sidebar-collapsed');
+      localStorage.setItem('stayeaseStaffMenuCollapsed',String(isCollapsed));
+      syncStaffToggle();
+    });
+  }
+
   document.querySelectorAll('[data-account-toggle]').forEach(button=>button.addEventListener('click',event=>{
     event.stopPropagation();
     const menu=button.closest('.account-menu');

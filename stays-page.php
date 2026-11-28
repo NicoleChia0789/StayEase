@@ -1,6 +1,5 @@
 <?php
-$destinations=array_values(array_unique(array_merge(array_column($all,'state'),array_column($all,'city'))));
-sort($destinations);
+$destinations=$locationOptions;
 $facilityOptions=$facilityOptions??stay_facility_options($pdo??null);
 ?>
 <main class="stay-search-page">
@@ -24,5 +23,5 @@ $facilityOptions=$facilityOptions??stay_facility_options($pdo??null);
     <fieldset class="facility-filter"><legend>FACILITIES & STYLE</legend><div class="facility-options"><?php foreach($facilityOptions as $value=>$label):?><label class="facility-chip"><input type="checkbox" name="facilities[]" value="<?=esc($value)?>" <?=in_array($value,$facilityFilters,true)?'checked':''?>><span><?=esc($label)?></span></label><?php endforeach;?></div></fieldset>
     <div class="search-panel-footer"><p><span aria-hidden="true">✓</span> <?=count($filtered)?> homestay<?=count($filtered)===1?'':'s'?> match your search</p><button class="button button-amber" type="submit"><span aria-hidden="true">⌕</span> Search homestays</button></div>
   </form>
-  <section class="stay-results-section"><div class="section-top"><div><span class="eyebrow">THE STAYEASE COLLECTION</span><h2>Available homestays</h2></div><span class="result-count"><?=count($filtered)?> results</span></div><div class="stay-grid listing-grid"><?php foreach($filtered as $s) echo stay_card($s,(int)($_GET['draft']??0)); ?><?php if(!$filtered):?><div class="empty-state"><span>⌕</span><h2>No homestays found</h2><p>Try another location, budget or facility selection.</p><a class="button button-dark" href="?page=stays<?=!empty($_GET['draft'])?'&draft='.(int)$_GET['draft']:''?>">Clear filters</a></div><?php endif;?></div></section>
+  <section class="stay-results-section"><div class="section-top"><div><span class="eyebrow">THE STAYEASE COLLECTION</span><h2>Available homestays</h2></div><span class="result-count"><?=count($filtered)?> results</span></div><div class="stay-grid listing-grid"><?php foreach($filtered as $s) echo stay_card($s,(int)($_GET['draft']??0),$checkIn,$checkOut,max(1,$adults+$children)); ?><?php if(!$filtered):?><div class="empty-state"><span>⌕</span><h2>No homestays found</h2><p>Try another location, budget or facility selection.</p><a class="button button-dark" href="?page=stays<?=!empty($_GET['draft'])?'&draft='.(int)$_GET['draft']:''?>">Clear filters</a></div><?php endif;?></div></section>
 </main>
