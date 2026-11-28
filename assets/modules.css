@@ -125,27 +125,27 @@ body{font-size:16px}.site-header .main-nav a{font-size:14px}.site-header .brand 
 /* StayEase design system: shared warm palette, spacing, controls and responsive alignment */
 :root{
   color-scheme:light;
-  --main-background:#F5F2EB;
-  --secondary-bg:#EAE3D2;
-  --oatmeal:#F5F2EB;
-  --sand:#D8CDB8;
-  --text-primary:#26372D;
-  --text-secondary:#68736A;
-  --ink:#2C302B;
-  --muted:#68736A;
-  --cream:#F5F2EB;
-  --paper:#FBF9F4;
-  --line:#DCD5C7;
-  --green:#244A3A;
-  --accent-color:#AC8A59;
-  --accent-hover:#927247;
-  --amber:#AC8A59;
-  --amber-dark:#806743;
-  --on-accent:#202E25;
-  --success:#3F7D4E;
-  --warning:#A87320;
-  --danger:#A94D3C;
-  --info:#3B6F8F;
+   --main-background:#F6F1E8;
+   --secondary-bg:#E9DFCC;
+   --oatmeal:#F6F1E8;
+   --sand:#D3C3A8;
+   --text-primary:#20382B;
+   --text-secondary:#5F7065;
+   --ink:#292D29;
+   --muted:#5F7065;
+   --cream:#F6F1E8;
+   --paper:#FCFAF5;
+   --line:#D5CBB9;
+   --green:#203F32;
+   --accent-color:#B28A4F;
+   --accent-hover:#916D3B;
+   --amber:#B28A4F;
+   --amber-dark:#76572F;
+   --on-accent:#1F3025;
+   --success:#34754F;
+   --warning:#A86816;
+   --danger:#B23D32;
+   --info:#386E83;
   --space-1:8px;--space-2:16px;--space-3:24px;--space-4:32px;
   --space-5:48px;--space-6:64px;--space-7:80px;
   --content-width:1240px;--control-height:46px;--control-radius:9px;--card-radius:14px;
@@ -348,3 +348,36 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .toolbar-row .mock-button{min-height:44px;}
 .pricing-rule-form-page{max-width:980px;}
 @media(max-width:700px){.booking-filter-row select{min-width:100%;}.booking-filter-row>*{flex:1 1 100%;}}
+
+/* Shared boutique-hospitality palette and readable calendar states. */
+:root{
+  --main-background:#F6F1E8;--secondary-bg:#E9DFCC;--oatmeal:#F6F1E8;--sand:#D3C3A8;
+  --text-primary:#20382B;--text-secondary:#5F7065;--ink:#292D29;--muted:#5F7065;
+  --cream:#F6F1E8;--paper:#FCFAF5;--line:#D5CBB9;--green:#203F32;
+  --accent-color:#B28A4F;--accent-hover:#916D3B;--amber:#B28A4F;--amber-dark:#76572F;
+  --on-accent:#1F3025;--success:#3F7D4E;--warning:#A86816;--danger:#B3472F;--info:#386E83;
+}
+body{background:var(--main-background);color:var(--ink);}
+.site-header{background-color:var(--main-background);}
+.mock-panel,.booking-review-main,.booking-review-aside,.customer-calendar-panel{background-color:var(--secondary-bg);}
+.mock-panel,.promo-feature,.stay-card,.homestay-manager-card,.profile-member-card{border-color:var(--line);}
+.mock-field input,.mock-field select,.mock-field textarea,.toolbar-row select,.toolbar-row input,.mock-table th,.mock-search,.mock-button.outline,.button-outline{background-color:var(--paper);}
+.mock-button.primary,.button-dark{background-color:var(--green);color:#fff;}
+.mock-button.danger{background:#FBF0EC;color:#903B31;border-color:#D9A79B;}
+.calendar-day.booked{background:#3F7D4E!important;color:#fff!important;border-color:#2E633C!important;font-weight:700;}
+.calendar-day.blocked-day{background:#B3472F!important;color:#fff!important;border-color:#913923!important;font-weight:700;}
+.calendar-legend i.booked-day{background:#3F7D4E!important;border:1px solid #2E633C;}
+.calendar-legend i.blocked-day{background:#B3472F!important;border:1px solid #913923;}
+.calendar-legend i.free-day{background:var(--paper)!important;border:1px solid var(--line);}
+.promo-card-grid{gap:22px;}
+.promo-feature{position:relative;isolation:isolate;overflow:hidden;min-height:290px;padding:30px;border:1px solid rgba(255,255,255,.18);border-radius:var(--card-radius);background-position:center;background-size:cover;background-repeat:no-repeat;box-shadow:0 12px 30px rgba(35,48,38,.12);}
+.promo-feature:before{position:absolute;z-index:0;inset:0;content:"";background:linear-gradient(110deg,rgba(24,49,39,.94),rgba(24,49,39,.75) 56%,rgba(24,49,39,.35));}
+.promo-feature>*{position:relative;z-index:1;}
+.promo-feature:nth-child(3n+1){background-image:url("../uploads/homestays/13/seapark-photo-01.jpg");}
+.promo-feature:nth-child(3n+2){background-image:url("../uploads/homestays/3/photo-01.jpg");}
+.promo-feature:nth-child(3n){background-image:url("../uploads/homestays/15/photo-01.jpg");}
+.promo-feature>span,.promo-feature small{color:#F1E2C8;}
+.promo-feature>b{color:#FFF9EF;}
+.promo-feature p{color:#F4EEE3;}
+.promo-feature code{border-color:rgba(255,255,255,.62);background:rgba(19,38,30,.56);color:#FFF9EF;}
+@media(max-width:700px){.promo-feature{min-height:260px;padding:23px;}.promo-feature>b{font-size:32px;}}

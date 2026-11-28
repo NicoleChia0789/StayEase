@@ -373,7 +373,10 @@ INSERT INTO homestay_tags (homestay_id, tag_id) VALUES (13, 3), (13, 6), (13, 8)
 INSERT INTO promo_codes (promo_id, code, description, discount_type, discount_value, min_nights, min_amount, valid_from, valid_to, usage_limit, status) VALUES
 (1, 'WELCOME10', '10% off for any stay', 'Percent', 10.00, 1, 200.00, '2026-01-01', '2026-12-31', 100, 'Active'),
 (2, 'FIXED50', 'RM50 off stays above RM400', 'Fixed', 50.00, 1, 400.00, '2026-10-01', '2027-03-31', 50, 'Active'),
-(3, 'MERDEKA25', 'Merdeka special 25% off (expired)', 'Percent', 25.00, 2, 300.00, '2026-08-25', '2026-09-05', 30, 'Inactive');
+(3, 'MERDEKA25', 'Merdeka special 25% off (expired)', 'Percent', 25.00, 2, 300.00, '2026-08-25', '2026-09-05', 30, 'Inactive'),
+(4, 'STAYWARM15', 'Save 15% on a longer Malaysian escape.', 'Percent', 15.00, 2, 500.00, CURRENT_DATE, '2027-12-31', 120, 'Active'),
+(5, 'MIDWEEK60', 'RM 60 off eligible midweek stays.', 'Fixed', 60.00, 2, 400.00, CURRENT_DATE, '2027-12-31', 80, 'Active'),
+(6, 'FAMILY5', 'A little extra room for family trips: 5% off.', 'Percent', 5.00, 3, 700.00, CURRENT_DATE, '2027-12-31', 100, 'Active');
 
 INSERT INTO pricing_rules (rule_id, homestay_id, rule_name, rule_type, start_date, end_date, min_nights, adjust_percent, status) VALUES
 (1, NULL, 'Weekend Rate (Fri & Sat nights)', 'Weekend', NULL, NULL, NULL, 15.00, 'Active'),
