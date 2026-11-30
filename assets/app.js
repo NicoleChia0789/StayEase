@@ -1,4 +1,39 @@
 document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelectorAll('form').forEach(form=>{
+    if(!form.querySelector('[required]'))return;
+    form.noValidate=true;
+    const clearValidation=control=>{
+      control.removeAttribute('aria-invalid');
+      control.classList.remove('is-invalid');
+      control.parentElement?.querySelector(':scope > [data-validation-message]')?.remove();
+    };
+    form.addEventListener('submit',event=>{
+      const controls=Array.from(form.querySelectorAll('input,select,textarea')).filter(control=>!control.disabled&&control.type!=='hidden');
+      const invalid=controls.filter(control=>!control.checkValidity());
+      controls.forEach(control=>clearValidation(control));
+      if(!invalid.length)return;
+      event.preventDefault();
+      invalid.forEach(control=>{
+        control.classList.add('is-invalid');
+        control.setAttribute('aria-invalid','true');
+        const message=document.createElement('small');
+        message.className='required-field-message';
+        message.dataset.validationMessage='';
+        message.setAttribute('role','alert');
+        message.textContent=control.validity.valueMissing?'This field is required.':control.validationMessage;
+        control.insertAdjacentElement('afterend',message);
+      });
+      invalid[0].focus({preventScroll:false});
+    },true);
+    form.addEventListener('input',event=>{
+      const control=event.target;
+      if(control.matches('input,select,textarea')&&control.getAttribute('aria-invalid')==='true'&&control.checkValidity())clearValidation(control);
+    });
+    form.addEventListener('change',event=>{
+      const control=event.target;
+      if(control.matches('input,select,textarea')&&control.getAttribute('aria-invalid')==='true'&&control.checkValidity())clearValidation(control);
+    });
+  });
   const menu=document.querySelector('.menu-toggle');
   const nav=document.querySelector('.main-nav');
   const closeMenu=()=>{

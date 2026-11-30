@@ -3,6 +3,10 @@ body{font-size:16px}.site-header .main-nav a{font-size:14px}.site-header .brand 
 
 .customer-form{display:grid;gap:14px}.customer-form h2{margin-bottom:8px}.table-subtext{display:block;margin-top:4px;color:#748078;font-size:12px}.customer-form .mock-field{margin:0}.customer-form .admin-note{line-height:1.6}
 
+/* Shared inline validation for required fields across customer and staff forms. */
+.required-field-message{display:block;margin-top:2px;color:#c7372f!important;font-size:14px!important;font-weight:500;line-height:1.35;}
+input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:#c7372f!important;box-shadow:0 0 0 1px #c7372f!important;outline:none;}
+
 .prototype-mark{border:0;border-radius:0}.prototype-logo{width:145px;height:145px;object-fit:contain}.search-bar label{border-right-color:var(--sand)}.tag-list span,.status-chip,.card-label{background:var(--oatmeal)}@media(max-width:620px){.prototype-logo{width:120px;height:120px}}
 
 .module-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px;padding:0 0 18px;border-bottom:1px solid var(--sand)}.module-nav a{padding:9px 12px;background:var(--secondary-bg);color:var(--text-primary);font-size:13px;font-weight:600}.module-nav a:hover{background:var(--accent-color);color:var(--on-accent)}.inline-form{display:inline-flex;gap:8px;margin-left:8px}.inline-form button,.review-actions button{border:0;background:transparent;padding:0;color:var(--text-primary);font:inherit;cursor:pointer}.booking-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}.booking-actions .button{width:100%;gap:8px}.account-link:hover{color:var(--accent-hover)}.live-module .mock-panel{border-color:var(--sand)}.live-module .mock-table th{background:var(--secondary-bg);color:var(--text-primary)}.live-module .mock-table td{color:var(--text-primary)}.live-module .mock-table .text-link{color:var(--text-primary);text-decoration:underline}.payment-submit{max-width:860px}.payment-submit form{margin-top:12px}@media(max-width:620px){.module-nav{gap:5px}.module-nav a{padding:8px;font-size:12px}.booking-actions{grid-template-columns:1fr}.site-header .brand-logo{width:60px;height:60px}}
@@ -276,6 +280,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 
 /* Comfortable customer booking calendar and unboxed facility checks */
 .customer-calendar-grid{gap:8px;}
+.customer-calendar-day.outside-month:not(.booked):not(.blocked-day){opacity:.72;}
 .customer-calendar-day{height:112px;min-height:112px;padding:12px;font-size:16px;}
 .customer-calendar-day>span{font-size:17px;font-weight:700;}
 .customer-calendar-day small{font-size:12px;}
