@@ -354,19 +354,51 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .pricing-rule-form-page{max-width:980px;}
 @media(max-width:700px){.booking-filter-row select{min-width:100%;}.booking-filter-row>*{flex:1 1 100%;}}
 
-/* Shared boutique-hospitality palette and readable calendar states. */
+/* StayEase vintage cream and deep forest palette. */
 :root{
-  --main-background:#F6F1E8;--secondary-bg:#E9DFCC;--oatmeal:#F6F1E8;--sand:#D3C3A8;
-  --text-primary:#20382B;--text-secondary:#5F7065;--ink:#292D29;--muted:#5F7065;
-  --cream:#F6F1E8;--paper:#FCFAF5;--line:#D5CBB9;--green:#203F32;
-  --accent-color:#B28A4F;--accent-hover:#916D3B;--amber:#B28A4F;--amber-dark:#76572F;
-  --on-accent:#1F3025;--success:#3F7D4E;--warning:#A86816;--danger:#B3472F;--info:#386E83;
+  color-scheme:light;
+  --main-background:#F7F4EB;
+  --secondary-bg:#EFECE1;
+  --oatmeal:#EFECE1;
+  --sand:#DCD7C9;
+  --text-primary:#1E2421;
+  --text-secondary:#63665E;
+  --ink:#1E2421;
+  --muted:#63665E;
+  --cream:#F7F4EB;
+  --paper:#FBF9F3;
+  --line:#DCD7C9;
+  --green:#1B362D;
+  --accent-color:#B59461;
+  --accent-hover:#12261F;
+  --amber:#B59461;
+  --amber-dark:#806B45;
+  --brass:#B59461;
+  --on-accent:#F7F4EB;
+  --success:#3F7D4E;
+  --warning:#A86816;
+  --danger:#B3472F;
+  --info:#3B6F8F;
 }
-body{background:var(--main-background);color:var(--ink);}
-.site-header{background-color:var(--main-background);}
+body{background:var(--main-background);color:var(--text-primary);}
+.site-header{background-color:var(--main-background);border-bottom-color:var(--line);}
 .mock-panel,.booking-review-main,.booking-review-aside,.customer-calendar-panel{background-color:var(--secondary-bg);}
 .mock-panel,.promo-feature,.stay-card,.homestay-manager-card,.profile-member-card{border-color:var(--line);}
 .mock-field input,.mock-field select,.mock-field textarea,.toolbar-row select,.toolbar-row input,.mock-table th,.mock-search,.mock-button.outline,.button-outline{background-color:var(--paper);}
+.button,.button-dark,.button-amber,.search-wrap .button-amber,.mock-button.primary{background:var(--green);border-color:var(--green);color:var(--on-accent);}
+.button:hover,.button-dark:hover,.button-amber:hover,.search-wrap .button-amber:hover,.mock-button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--on-accent);}
+.button-cream,.button-outline,.mock-button.outline{background:var(--paper);border-color:var(--line);color:var(--green);}
+.button-cream:hover,.button-outline:hover,.mock-button.outline:hover{background:var(--secondary-bg);border-color:var(--accent-color);color:var(--green);}
+.main-nav a,.welcome,.search-bar label span,.filters label{color:var(--text-secondary);}
+.main-nav a.active,.main-nav a:hover,.sign-in,.text-button{color:var(--green);}
+.main-nav a.active:after{background:var(--accent-color);}
+.search-bar,.stay-card,.booking-box,.site-footer{background-color:var(--paper);}
+.search-bar input,.search-bar select,.filter-control select,.filter-control input{background-color:var(--paper);color:var(--text-primary);}
+.tag-list li,.amenities span{background-color:var(--paper);border-color:var(--line);}
+.tag-list li>span{background:transparent;color:var(--text-primary);}
+.customer-calendar-day.available-day{background:var(--paper);color:var(--text-primary);}
+.customer-calendar-day.available-day:hover{background:var(--secondary-bg);}
+.focus-ring:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--accent-color);}
 .mock-button.primary,.button-dark{background-color:var(--green);color:#fff;}
 .mock-button.danger{background:#FBF0EC;color:#903B31;border-color:#D9A79B;}
 .calendar-day.booked{background:#3F7D4E!important;color:#fff!important;border-color:#2E633C!important;font-weight:700;}
