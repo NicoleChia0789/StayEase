@@ -1,35 +1,78 @@
-# StayEase project file guide
+# StayEase 项目文件与语言说明
 
-This is a PHP and MySQL website. PHP builds each page and handles server-side requests, MySQL stores the system records, CSS controls appearance, and JavaScript handles small browser interactions.
+这份说明按目前仓库里的文件整理，方便讲解和打包作业。
 
-## Main files
+## 我们实际用了什么
 
-- `index.php` — The website's main PHP entry point. It handles sign-in, registration, public homestay search, page routing, and customer booking drafts. It loads the database-backed staff and customer modules.
-- `customer-management.php` — Staff customer directory and profile pages. Search, account edits, customer registration, and deactivate/reactivate actions use MySQL.
-- `module-actions.php` — Server-side operations for homestay, promotion, pricing, booking, availability, payment, review, and profile forms. It validates input and writes changes through PDO.
-- `live-modules.php` — Database-backed pages for homestays, bookings, availability blocks, promotions and pricing rules, payments, invoices, reviews, and customer profiles.
-- `screens.php` — The remaining visual mockup screens used in the report catalogue. Some screens, such as the AI description generator, are still examples and are not connected to an AI service.
-- `database/stayease.sql` — SQL instructions that create the `stayease` database, tables, relationships, indexes, sample homestays and accounts, and other starting data. It is not the live database itself. Import it into MySQL using phpMyAdmin.
-- `assets/stayease-logo.png` — The StayEase Homestay logo image supplied for the website.
-- `assets/style.css` — Main website styles: layout, typography, colors, buttons, homestay cards, and responsive behavior.
-- `assets/modules.css` — Styles for the report mockup and module-specific screens.
-- `assets/app.js` — Browser-side interactions such as the mobile menu, date input checks, save-heart appearance, and temporary notification dismissal.
-- `docs/mockup-screen-guide.md` — Descriptions and routes for the report's categorized mockup screens.
-- `README.md` — Setup instructions and an overview of the current project.
-- `.env` — Local configuration file placeholder. Database settings currently default to XAMPP's `stayease` database, `root` user, and an empty password; the app reads environment variables when Apache provides them.
-- `.gitignore` — Keeps the local `.env` settings and uploaded homestay images out of Git commits.
-- `index.php.txt` — A leftover PHP hello-world text file; the website does not load it. `index.php` is the actual site entry point.
-- `New folder/` — An empty folder with no effect on the running website.
+| 语言/技术 | 在 StayEase 的用途 | 当前项目是否使用 |
+|---|---|---|
+| HTML | 页面结构与表单；页面由 PHP 模板输出 | 使用 |
+| CSS | 颜色、字体、布局、按钮、卡片和手机屏幕样式 | 使用 |
+| JavaScript | 菜单、日历互动、表单提示等浏览器端小功能 | 使用 |
+| PHP | 页面显示、登录、权限检查、资料验证、预订流程和数据库读写 | 使用 |
+| SQL（MariaDB/MySQL） | 建立表格、关联、索引并准备演示数据 | 使用 |
+| Gemini API | 员工请求 AI 草拟房源描述；由 PHP 在服务器端发送请求 | 可选外部服务，需要自己的 API key |
 
-## Important distinction
+最初计划中的 HTML、CSS、JavaScript、PHP 和 MySQL 都有用到。付款是课程演示流程，不会向银行卡或银行账户真实扣款；Gemini 是外部服务，不是本地运行的 AI。
 
-The SQL file describes and seeds the database when imported; it is not the live database itself. Connected forms write to MySQL. Payment methods in this project are simulated for the assignment and do not process real money. A database import is required before these features can store or retrieve records.
+## 主要程序文件
 
-## Current visual palette
+| 文件 | 语言 | 主要负责什么 |
+|---|---|---|
+| `index.php` | PHP + HTML | 网站入口；处理登录/注册、页面路由、公开搜索、首页、共用页头和顾客草稿入口。 |
+| `customer-management.php` | PHP + HTML | 员工的顾客列表、查看顾客资料和顾客账号管理页面。 |
+| `live-modules.php` | PHP + HTML | 连接数据库的页面主体：顾客资料、房源、预订、可订日历、促销、价格规则、付款、发票和评价。 |
+| `module-actions.php` | PHP | 接收表单，检查输入和权限，再新增或更新房源、预订、付款、评价等记录。 |
+| `customer-availability-calendar.php` | PHP + HTML | 顾客预订时显示可订、已订和封锁日期，并协助选择日期。 |
+| `home-search.php` | HTML + PHP | 首页的房源搜索表单。 |
+| `stays-page.php` | PHP + HTML | 房源搜索结果、筛选条件和房源卡片。 |
+| `stay-detail.php` | PHP + HTML | 单一房源的照片、说明、设施、价格和预订入口。 |
+| `screens.php` | PHP + HTML | 38 个模块画面的目录及少数报告示例内容。目录里的链接会进入网站目前的页面；每个示例字段是否真实读写数据库，要看对应页面和功能。 |
+| `ai-description-service.php` | PHP | 检查照片、调整图片大小，并向 Gemini 请求描述草稿。 |
+| `assets/app.js` | JavaScript | 页面的小型互动，例如菜单、日期处理、图片上传和界面提示。 |
+| `assets/style.css` | CSS | 网站基础布局、首页和公开页面的样式。 |
+| `assets/modules.css` | CSS | 顾客/员工模块、表单、日历、表格和原型目录的样式。 |
 
-- Main background: `#F5F2EB`
-- Secondary background: `#EAE3D2`
-- Primary text: `#1C3322`
-- Secondary text: `#5B6B5F`
-- Accent: `#B58A46` · hover: `#9A7233`
-- Success: `#3F7D4E` · warning: `#C98A1B` · danger: `#B3472F` · info: `#3B6F8F`
+## 图片与标志
+
+- `assets/stayease-logo-transparent.png`、`assets/stayease-logo.png`、`assets/stayease-logo-new.png`：品牌标志的不同版本；页面主要使用透明底版本。
+- `assets/homestay-placeholder.svg`：房源没有可用照片时显示的占位图。
+- `uploads/homestays/`：房源照片。页面和数据库会用到这些路径，打包时要保留整个目录。
+
+## 数据库文件
+
+- `database/stayease.sql`：主要建库脚本，创建表和关系并放入基础演示数据。
+- `database/curate-verified-homestays.sql`：把现有示范房源更新成当前精选房源资料。按照 README 的全新安装步骤，在导入主 SQL 后再导入这份脚本。
+- `database/stayease-current-schema-for-erd.sql`：给 ERD / data dictionary 使用的结构参考，不带完整演示资料。它不是用来替代主安装脚本的。
+- 其余 `database/*.sql`：过去为已建立数据库准备的单次升级或资料更新脚本。全新安装通常不需要逐一导入；保留在开发档案中可供升级旧数据库时参考。不要把所有升级脚本一起导入新数据库。
+
+## 其他项目文件
+
+- `README.md`：XAMPP 安装步骤、演示账号说明和功能范围。
+- `docs/mockup-screen-guide.md`：38 个画面的标题、说明和截图建议。
+- `.gitignore`：说明哪些本机资料不应进入 Git，例如 `.env`。
+- `.htaccess`：Apache 的目录访问规则，也会阻止浏览器直接读取 `.env`。
+- `.env`：本机数据库或 Gemini 设置。它不应发给队友或放进作业 ZIP；他们可以按自己的电脑设置环境。
+- `index.php.txt`：旧的文字示例，不是网站入口，不需要放进提交 ZIP。
+- `New folder/`：空的本机文件夹，不属于 Git 追踪文件，也不需要打包。
+
+## 给老师的 ZIP 建议
+
+ZIP 应包含 PHP 文件、`assets/`、`uploads/homestays/`、`database/stayease.sql`、`database/curate-verified-homestays.sql`、`README.md`、`docs/`、`.htaccess` 和 `.gitignore`。不包含 `.git/`、`.env`、`index.php.txt` 或空的 `New folder/`。上传前先按 README 在本机重新导入数据库并打开网站。
+
+要给队友做 ERD，可另附 `stayease-current-schema-for-erd.sql`；若他们要看网站演示资料，再另外给主 SQL 和房源更新脚本。导入前先备份他们自己的数据库，SQL 脚本不会自动把两份数据库合并。
+
+## 代码注释与简单说明
+
+主要 PHP、CSS、JavaScript 和主 SQL 文件已加上简短中英注释，说明文件/区块负责的工作。项目使用 PDO 参数化查询、密码哈希和权限检查；这些部分虽然不如最短写法简单，但用于保护账号和避免错误，保留比较合适。现有代码仍有一些紧凑写法，注释用于帮助课堂讲解；不建议为了看起来简单而删掉验证或安全检查。
+
+## 当前主要颜色
+
+- 页面奶油底色：`#F7F4EB`
+- 卡片燕麦色：`#EAE2D3`
+- 边线沙色：`#D6CBB7`
+- 深文字：`#1E2421`
+- 辅助文字：`#63665E`
+- 森林绿：`#1B362D`
+- 哑光黄铜：`#B59461`
+- 柔和青色：`#D8E8E2`

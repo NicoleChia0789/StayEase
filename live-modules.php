@@ -1,4 +1,5 @@
 <?php
+// 连接数据库的主要模块页面。 / Main database-backed screens for customers and staff.
 $staffPages=['homestays-admin','homestay-form','homestay-status','ai-description','booking-history','booking-detail','availability-calendar','blocked-date-form','promotions','promotion-form','pricing-rules','pricing-rule-form','payments-admin','refund-payment','reviews-admin'];
 $loginPages=['bookings','profile','booking-flow','my-booking','payments-customer','invoices-customer','payment-detail','invoice','reviews-customer','review-form'];
 if(in_array($page,$staffPages,true)&&(!current_user()||current_user()['role']!=='Staff')){http_response_code(403);?><main class="module-page"><div class="empty-state"><h2>Staff access only</h2><a class="button button-dark" href="?page=login">Sign in</a></div></main><?php return;}

@@ -1,4 +1,5 @@
 <?php
+// 顾客预订时使用的日期日历。 / Customer calendar for choosing stay dates.
 $activeHomes=array_values(array_filter($homestays,static fn($item)=>$item['status']==='Active'));
 $calendarReturnPage=$page==='stay'?'stay':'booking-flow';
 $calendarDraft=$calendarReturnPage==='stay'?($activeDraft??null):null;

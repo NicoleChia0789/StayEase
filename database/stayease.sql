@@ -1,4 +1,5 @@
 -- =====================================================================
+-- 主数据库：建表与演示资料。 / Main database: creates tables and inserts demo data.
 --  StayEase  |  AMCS2194 Mini Project  |  Shared database (v1 DRAFT)
 --  Target: MariaDB 10.4+ (XAMPP) / MySQL 8.0+
 --  Import:  phpMyAdmin > Import, or:  mysql -u root < stayease.sql

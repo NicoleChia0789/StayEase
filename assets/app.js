@@ -1,3 +1,4 @@
+// 小型网页互动，例如菜单、日历和提示。 / Small browser interactions such as menus and notices.
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelectorAll('form').forEach(form=>{
     if(!form.querySelector('[required]'))return;

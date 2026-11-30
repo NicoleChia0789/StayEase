@@ -1,4 +1,5 @@
 <?php
+// 房源搜索结果及筛选选项。 / Homestay search results and filters.
 $destinations=$locationOptions;
 $facilityOptions=$facilityOptions??stay_facility_options($pdo??null);
 ?>

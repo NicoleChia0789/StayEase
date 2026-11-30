@@ -1,4 +1,5 @@
 <?php
+// 显示单个房源的资料和预订入口。 / Show one homestay's details and booking entry.
 $detailPhoto = static function (string $path): string {
     if (preg_match('~^https?://~i', $path) || is_file(__DIR__.'/'.ltrim($path, '/'))) return $path;
     return 'assets/homestay-placeholder.svg';
