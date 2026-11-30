@@ -358,16 +358,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 :root{
   color-scheme:light;
   --main-background:#F7F4EB;
-  --secondary-bg:#EFECE1;
-  --oatmeal:#EFECE1;
-  --sand:#DCD7C9;
+  --secondary-bg:#EAE2D3;
+  --oatmeal:#EAE2D3;
+  --sand:#D6CBB7;
   --text-primary:#1E2421;
   --text-secondary:#63665E;
   --ink:#1E2421;
   --muted:#63665E;
   --cream:#F7F4EB;
-  --paper:#FBF9F3;
-  --line:#DCD7C9;
+  --paper:#FFFCF6;
+  --line:#D6CBB7;
   --green:#1B362D;
   --accent-color:#B59461;
   --accent-hover:#12261F;
@@ -392,7 +392,9 @@ body{background:var(--main-background);color:var(--text-primary);}
 .main-nav a,.welcome,.search-bar label span,.filters label{color:var(--text-secondary);}
 .main-nav a.active,.main-nav a:hover,.sign-in,.text-button{color:var(--green);}
 .main-nav a.active:after{background:var(--accent-color);}
-.search-bar,.stay-card,.booking-box,.site-footer{background-color:var(--paper);}
+.search-bar,.site-footer{background-color:var(--paper);}
+.stay-card,.booking-box{background-color:var(--secondary-bg);}
+.stay-card,.booking-box,.draft-card,.homestay-manager-card,.profile-member-card{box-shadow:0 8px 24px rgba(48,50,40,.08);}
 .search-bar input,.search-bar select,.filter-control select,.filter-control input{background-color:var(--paper);color:var(--text-primary);}
 .tag-list li,.amenities span{background-color:var(--paper);border-color:var(--line);}
 .tag-list li>span{background:transparent;color:var(--text-primary);}
