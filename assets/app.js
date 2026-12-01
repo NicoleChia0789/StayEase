@@ -56,6 +56,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     location.assign(fallback);
   }));
 
+  document.querySelectorAll('[data-cancel-dialog-open]').forEach(button=>button.addEventListener('click',()=>{
+    const dialog=button.closest('form')?.querySelector('[data-cancel-booking-dialog]');
+    if(!dialog)return;
+    dialog.showModal();
+    dialog.querySelector('textarea[name="cancel_reason"]')?.focus();
+  }));
+  document.querySelectorAll('[data-cancel-dialog-close]').forEach(button=>button.addEventListener('click',()=>{
+    button.closest('dialog')?.close();
+  }));
+
   const staffToggle=document.querySelector('[data-staff-sidebar-toggle]');
   if(staffToggle){
     const collapsed=localStorage.getItem('stayeaseStaffMenuCollapsed')==='true';

@@ -8,6 +8,12 @@ $detailPhotos = array_slice($stayImages ?: [$stay['image']], 0, 5);
 $detailGalleryClass = count($detailPhotos) <= 1 ? ' single-image' : '';
 $homestays = $all;
 $customers = [];
+$propertyReview = null;
+if ($pdo) {
+    $reviewQuery = $pdo->prepare("SELECT r.rating,r.comment,r.created_at,u.full_name FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id WHERE b.homestay_id=? AND r.status='Visible' ORDER BY r.created_at DESC LIMIT 1");
+    $reviewQuery->execute([(int)$stay['homestay_id']]);
+    $propertyReview = $reviewQuery->fetch() ?: null;
+}
 if (current_user() && current_user()['role'] === 'Staff' && $pdo) {
     $customers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
 }
@@ -32,6 +38,12 @@ if (current_user() && current_user()['role'] === 'Staff' && $pdo) {
       <h3>Facilities and highlights</h3><ul class="tag-list"><?php foreach(($stay['tags']??[]) as $tag):?><li><span aria-hidden="true">✓</span><?=esc(ucwords(str_replace('_',' ',$tag)))?></li><?php endforeach;?></ul>
     </article>
       <aside class="detail-booking-card"><span class="eyebrow">PLAN YOUR STAY</span><p class="detail-booking-price"><?=money($stay['base_price'])?><small> / night</small></p><?php if($stay['status']==='Active'):?><p>Choose your dates to check availability and see the full price before you book.</p><a class="button button-dark" href="?page=booking-flow&amp;homestay_id=<?=(int)$stay['homestay_id']?>&amp;draft=<?=(int)($activeDraft['draft_id']??0)?>&amp;check_in=<?=esc($activeDraft['check_in']??$_GET['check_in']??'')?>&amp;check_out=<?=esc($activeDraft['check_out']??$_GET['check_out']??'')?>&amp;guests=<?=(int)($activeDraft['guests']??$_GET['guests']??2)?>">Check availability <span aria-hidden="true">→</span></a><small class="detail-booking-note">StayEase rates and availability are for demonstration. Confirm current rates with the property.</small><?php else:?><p class="detail-unavailable">This homestay is no longer available for new bookings. Your saved record is kept.</p><a class="button button-dark" href="?page=stays&amp;draft=<?=(int)($activeDraft['draft_id']??0)?>">Choose another homestay</a><?php endif;?></aside>
+  </section>
+  <section class="detail-review-section">
+    <h2>Guest review</h2>
+    <?php if($propertyReview):?><article class="detail-review-card"><b><?=str_repeat('★',(int)$propertyReview['rating'])?> <?=esc($propertyReview['full_name'])?></b><p><?=nl2br(esc($propertyReview['comment']))?></p><small><?=esc(date('j M Y',strtotime($propertyReview['created_at'])))?></small></article>
+    <?php else:?><article class="detail-review-card review-demo-sample"><span class="review-demo-badge">DEMO SAMPLE · NOT CUSTOMER FEEDBACK</span><p>This example is only here to preview the review layout for <?=esc($stay['name'])?>. It is not a real guest review.</p></article><?php endif;?>
+    <p><a class="text-link" href="?page=reviews-public&amp;homestay_id=<?=(int)$stay['homestay_id']?>">View all reviews for this homestay →</a></p>
   </section>
 </main>
 <dialog class="stay-photo-dialog" data-gallery-dialog aria-label="Homestay photo gallery"><button type="button" data-gallery-close aria-label="Close photo gallery">×</button><button type="button" data-gallery-prev aria-label="Previous photo">‹</button><img data-gallery-dialog-image alt=""><button type="button" data-gallery-next aria-label="Next photo">›</button><p data-gallery-count></p></dialog>

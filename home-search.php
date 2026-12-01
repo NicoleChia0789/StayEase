@@ -5,7 +5,7 @@
     <label class="home-search-field"><span>WHERE</span><div class="search-input-row"><i aria-hidden="true">⌖</i><select name="location" aria-label="Choose a state"><option value="">All Malaysia</option><?php foreach($locationOptions as $state):?><option value="<?=esc($state)?>" <?=$location===$state?'selected':''?>><?=esc($state)?></option><?php endforeach;?></select></div></label>
     <label class="home-search-field"><span>CHECK IN</span><input type="date" name="check_in" min="<?=date('Y-m-d')?>" value="<?=esc($checkIn)?>"></label>
     <label class="home-search-field"><span>CHECK OUT</span><input type="date" name="check_out" min="<?=date('Y-m-d',strtotime('+1 day'))?>" value="<?=esc($checkOut)?>"></label>
-    <label class="home-search-field guests-field"><span>GUESTS</span><div class="search-input-row"><i aria-hidden="true">♙</i><select name="guests" aria-label="Number of guests"><?php for($guest=1;$guest<=$maxGuestCapacity;$guest++):?><option value="<?=$guest?>" <?=((int)($_GET['guests']??2)===$guest)?'selected':''?>><?=$guest?> guest<?=$guest===1?'':'s'?></option><?php endfor;?></select></div></label>
+    <label class="home-search-field guests-field"><span>GUESTS</span><div class="search-input-row"><i aria-hidden="true">♙</i><select name="guests" aria-label="Number of guests"><?php for($guest=1;$guest<=$maxGuestCapacity;$guest++):?><option value="<?=$guest?>" <?=($guestFilter===$guest?'selected':'')?>><?=$guest?> guest<?=$guest===1?'':'s'?></option><?php endfor;?></select></div></label>
     <button class="button button-amber search-submit" type="submit">Search <span aria-hidden="true">⌕</span></button>
   </form>
 </section>
