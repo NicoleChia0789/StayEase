@@ -19,8 +19,8 @@ Demo accounts in the supplied SQL use password `Password123`:
 ## Included screens
 
 - Responsive public pages for home, homestay search, property details, sign-in, registration, profile and bookings.
-- `?page=prototype` screen catalogue with 38 labeled screen concepts across all six modules.
-- Staff/customer mockup pages for customer management, homestay inventory and the AI description editor, booking and availability, promotions, payments and invoices, and reviews.
+- `?page=prototype` screen catalogue with 38 labeled screen concepts across all six modules. These links open the corresponding current website routes; they are not separate page files.
+- PHP/MySQL modules for customer management, homestay inventory and AI description editing, booking and availability, promotions and pricing rules, payments and invoices, and reviews.
 - `docs/mockup-screen-guide.md` contains a categorized explanation and route for each of the 38 screens, plus screenshot capture guidance.
 - StayEase branding, MYR sample data, no customer AI recommendations or chatbot, and predefined staff accounts in the SQL seed.
 
@@ -30,7 +30,7 @@ Staff pages for customer, homestay, booking and availability, promotions and pri
 
 The curated homestay photos link to the property operators’ published galleries, and repeated generic building photos have been removed. Where the operator provides only one image for a specific suite, the detail page displays a single-photo layout instead of repeating unrelated images. Property facts come from [4Balance Homestay](https://4balancehomestay.com/units/), [Bamboo Hospitality](https://bamboohospitality.com.my/societe-suites-hartamas), [Masbro Village](https://masbrovillage.com/), [Atlante Melaka Homestay](https://atlantehomestay.my.canva.site/), and [Adina Langkawi](https://www.adinalangkawi.com/room/adina-pool-villa). Rates are sample starting nightly prices; applicable pricing rules (such as weekend adjustments) are shown in the availability calendar and final booking quote.
 
-The module catalogue pages are a visual prototype and use representative sample values; their buttons illustrate proposed actions and do not perform database updates. The existing customer registration/login, homestay browsing, and per-customer draft saving remain connected to PHP/MySQL.
+Some descriptions and example values in the screen catalogue are representative coursework content, while the linked routes use the current system pages. Actions on connected modules can update the local database, so use demo accounts and test data for screenshots. Payment is simulated and does not charge real money. The guide in `docs/mockup-screen-guide.md` identifies the current behavior and remaining limits for each screen.
 
 ## Mockup screenshots for the assignment
 

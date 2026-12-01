@@ -1,5 +1,5 @@
 <?php
-/* Static, report-ready mockup screens. These screens use sample presentation data. */
+/* 画面目录和少数示范内容。 / Screen catalogue and any remaining sample-only content. */
 $mockScreens = [
     'Customer Management' => [
         ['Customer registration','register','Form'], ['Customer sign in','login','Form'], ['My profile & account settings','profile','Customer'],

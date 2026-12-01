@@ -1,4 +1,5 @@
 <?php
+// 表单送出后在这里检查资料并更新数据库。 / Validate submitted forms and save changes to MySQL.
 /** Normalize and validate optional homestay image uploads before changing a listing. */
 function homestay_photo_uploads(array $files): array {
     $photos=[];

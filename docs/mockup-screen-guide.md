@@ -1,10 +1,10 @@
 # StayEase Mockup UI Development
 
-This guide is written for Section 4, Mockup UI Development. The prototype screens are grouped by the six system modules. Each screen explanation states its purpose, the information shown and the main user decision supported by the layout.
+This guide is written for Section 4, Mockup UI Development. The 38 screen concepts are grouped by the six system modules. I checked each route against the current page router and module catalogue. Many routes now open the working PHP/MySQL page, so a screenshot may show live account and database data rather than the sample values in an older mockup description. The guide describes the purpose of the screen; actual buttons follow the current system behavior.
 
 ## Capture setup
 
-Open `http://localhost/StayEase/?page=prototype` in Chrome. Use a desktop viewport of at least 1366 × 768 at 100% browser zoom. Capture each linked screen at its normal browser size; do not zoom in to make text readable. Use a full-page capture or a second capture for long screens when needed. The screen index links are for prototype navigation; buttons that represent business operations are visual mockup controls unless the existing system explicitly implements them.
+Open `http://localhost/StayEase/?page=prototype` in Chrome. Use a desktop viewport of at least 1366 × 768 at 100% browser zoom. Capture each linked screen at its normal browser size; do not zoom in to make text readable. Use a full-page capture or a second capture for long screens when needed. The directory links are page routes, not 38 separate files. Use a demo account for screenshots because some buttons make real changes to the local coursework database. Payment is simulated and does not charge real money.
 
 ## Module 1 — Customer Management
 
@@ -43,17 +43,17 @@ Staff can create a customer profile for a phone or walk-in guest using the custo
 ### 7. Public home and featured stays
 
 Route: `?`  
-The home screen introduces StayEase, presents featured properties and provides destination, date and guest search controls. It directs customers toward browsing the active homestay collection.
+The home screen introduces StayEase, presents featured properties and provides state, date and guest search controls. It directs customers toward browsing the active homestay collection.
 
 ### 8. Browse, search and filter homestays
 
 Route: `?page=stays`  
-Customers can search by property or destination and narrow the list by state, nightly budget and guest capacity. The property cards show location, rating, price and a route to the full details screen.
+Customers can search by property and narrow the list by Malaysian state, nightly budget, guest capacity and available facility tags. When dates are supplied, the results check current booking and blocked-date records. Property cards show location, rating, price and a route to the details screen.
 
 ### 9. Homestay details
 
 Route: `?page=stay&id=1`  
-The details screen presents the selected property's location, rating, photographs, description, capacity, rooms, facilities and nightly price. A date-and-guest panel provides the starting point for planning or saving a booking draft.
+The details screen presents the selected property's location, rating, photographs, description, capacity, rooms, facilities and nightly price. Customers continue to a separate date-selection calendar to check availability and then save a draft or continue the booking.
 
 ### 10. Staff homestay inventory
 
@@ -100,12 +100,12 @@ Customers or staff review stay dates, guest count, room charges, pricing-rule di
 ### 18. Payment step in the booking flow
 
 Route: `?page=booking-flow&step=payment`  
-The payment step shows the amount due and available payment methods. It also communicates that card information is not stored by StayEase.
+The payment step shows the amount due for this booking and the available payment methods. Submitting payment updates the demo payment and booking records directly; there is no staff approve/reject queue. Payment is simulated and does not process a real card or bank transfer.
 
 ### 19. Booking confirmation
 
 Route: `?page=booking-flow&step=confirmation`  
-The confirmation ticket shows the booking reference, property, dates, guests and total amount. It also displays the current payment state so the customer understands whether payment verification remains pending.
+The confirmation view shows the booking reference, property, dates, guests, total amount and the resulting booking/payment status. In the current demo, a successful payment is recorded immediately and confirms the booking.
 
 ### 20. My bookings — upcoming
 
@@ -125,7 +125,7 @@ Each draft card is designed to show the homestay, dates, guests, estimated total
 ### 23. Booking history
 
 Route: `?page=booking-history`  
-Staff can review bookings from both customers and staff-assisted reservations. Search, status, date and customer fields support record lookup, while the table includes booking ID, guest, property, dates, total and source.
+Staff can review bookings from both customers and staff-assisted reservations. Customer and homestay filters support record lookup, while the table shows booking ID, guest, property, dates, total and source.
 
 ### 24. Booking details and status timeline
 
@@ -164,27 +164,27 @@ The form captures the code, discount type and amount, minimum nights and spend, 
 ### 30. Customer payment records
 
 Route: `?page=payments-customer`  
-Customers can locate payment records by booking or reference and review payment method, amount and status. Each record links to transaction details and the invoice preview.
+Customers can review their payment history, including reference, homestay, method, amount and status. Each record opens its details; paid records can link to an invoice.
 
 ### 31. Payment details
 
 Route: `?page=payment-detail`  
-The transaction summary links a payment to its booking and customer, and displays method, amount, reference and submission time. Staff can compare the submitted receipt preview with the recorded transaction before verifying it.
+The transaction summary links a payment to its booking and customer, and displays method, amount, reference and status. This demo records the payment when the customer submits it; there is no receipt-verification action.
 
 ### 32. Payment verification queue
 
 Route: `?page=payments-admin`  
-Staff can filter payment records by status and inspect pending transfers alongside paid transactions. The queue provides a consistent starting point for verification and exception handling.
+Staff can filter payment records by customer and inspect the recorded payment history. This is a records page, not an approval queue; successful customer payments are recorded directly.
 
 ### 33. Refund or void payment
 
 Route: `?page=refund-payment`  
-The payment detail layout exposes staff verification, rejection and refund controls for the selected transaction. This screen keeps the original transaction record visible while staff review its status and remarks.
+Staff can record a refund for a paid transaction by entering the refund amount and an optional note. There are no approve/reject controls. The original payment remains in the record with its updated refund status.
 
 ### 34. E-Invoice preview
 
 Route: `?page=invoice`  
-The invoice presents StayEase and customer information, booking reference, homestay, dates, itemized discounts and total paid. The print/download action represents the PDF invoice output required by the system.
+The invoice presents StayEase and customer information, booking reference, homestay, dates, payment method and amount. It is available for paid or refunded transactions. “Print / Save PDF” uses the browser print dialog; the email action on the invoice list prepares a message in the user's email app and does not send it automatically.
 
 ## Module 6 — Ratings and Reviews Management
 
@@ -210,4 +210,4 @@ Staff can search review records, filter visible or hidden content, and identify 
 
 ## Prototype scope note
 
-The screen catalogue is a visual UI prototype. Screens use representative StayEase sample data; actions shown on mockup-only pages are presentation controls and do not write to the database. Existing account login, customer registration and draft saving continue to use the application's PHP/MySQL implementation.
+The screen catalogue groups the assignment's 38 screen concepts. The page router sends the listed customer and staff routes to the current website modules; whether a screen reads or changes the database depends on that module. Some labels and example content remain representative coursework data. Login, registration, profile, booking, payment simulation, invoice, homestay management, availability, promotions and reviews use the PHP/MySQL system. Gemini description generation requires server configuration. No payment gateway is connected.

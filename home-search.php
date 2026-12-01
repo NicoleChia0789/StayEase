@@ -1,3 +1,4 @@
+<!-- 首页搜索栏。 / Search form shown on the public home page. -->
 <section class="search-wrap" aria-label="Search for a homestay">
   <form class="search-bar" action="" method="get">
     <input type="hidden" name="page" value="stays">

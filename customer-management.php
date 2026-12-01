@@ -1,4 +1,5 @@
 <?php
+// 员工管理顾客资料的页面。 / Staff pages for finding and updating customer accounts.
 if (!current_user() || current_user()['role']!=='Staff') {
     flash('Sign in with a staff account to manage customers.','error');
     go('?page=login');

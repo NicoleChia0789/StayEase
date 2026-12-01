@@ -1,4 +1,5 @@
 <?php
+// 负责把房源资料和照片送到 Gemini。 / Sends homestay details and photos to Gemini.
 declare(strict_types=1);
 
 /** Resize a validated homestay photo and return Gemini's inline image part. */
