@@ -42,7 +42,7 @@ if (current_user() && current_user()['role'] === 'Staff' && $pdo) {
   <section class="detail-review-section">
     <h2>Guest review</h2>
     <?php if($propertyReview):?><article class="detail-review-card"><b><?=str_repeat('★',(int)$propertyReview['rating'])?> <?=esc($propertyReview['full_name'])?></b><p><?=nl2br(esc($propertyReview['comment']))?></p><small><?=esc(date('j M Y',strtotime($propertyReview['created_at'])))?></small></article>
-    <?php else:?><article class="detail-review-card review-demo-sample"><span class="review-demo-badge">DEMO SAMPLE · NOT CUSTOMER FEEDBACK</span><p>This example is only here to preview the review layout for <?=esc($stay['name'])?>. It is not a real guest review.</p></article><?php endif;?>
+    <?php else:?><article class="detail-review-card"><p>No customer reviews yet. Reviews appear after guests complete their stay and submit feedback.</p></article><?php endif;?>
     <p><a class="text-link" href="?page=reviews-public&amp;homestay_id=<?=(int)$stay['homestay_id']?>">View all reviews for this homestay →</a></p>
   </section>
 </main>

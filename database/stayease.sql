@@ -436,6 +436,14 @@ INSERT INTO tags (tag_id, tag_name) VALUES
 (16, 'balcony'),
 (17, 'sky_pool');
 
+-- Common property amenities available in the staff homestay editor.
+INSERT IGNORE INTO tags (tag_name) VALUES
+('air_conditioning'), ('heating'), ('workspace'), ('tv'), ('refrigerator'),
+('microwave'), ('washer'), ('dryer'), ('hot_water'), ('hair_dryer'), ('iron'),
+('self_checkin'), ('keypad'), ('bbq_grill'), ('garden'), ('beach_access'),
+('high_chair'), ('crib'), ('smoke_alarm'), ('first_aid_kit'),
+('fire_extinguisher'), ('elevator'), ('ev_charger'), ('hot_tub');
+
 INSERT INTO homestay_tags (homestay_id, tag_id) VALUES
 (1, 3), (1, 4), (1, 8), (1, 9), (1, 11), (1, 12), (1, 13), (1, 14),
 (2, 6), (2, 8), (2, 9), (2, 15),
@@ -499,10 +507,4 @@ INSERT INTO payments (booking_id, verified_by, amount, payment_type, payment_met
 (12, 1, 598.00, 'Full', 'Online Banking', 'FPX-0012', 'Paid', 0, NULL, '2026-09-12 08:55:00'),
 (12, 1, 30.00, 'Balance', 'Cash', NULL, 'Void', 0, 'Entered by mistake', NULL);
 
-INSERT INTO reviews (booking_id, replied_by, rating, comment, status, staff_reply, replied_at) VALUES
-(1, 1, 5, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
-(2, NULL, 4, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
-(3, 2, 5, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
-(4, 1, 2, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
-(5, NULL, 4, 'Sample review from the original demo listing.', 'Hidden', NULL, NULL),
-(12, NULL, 1, 'Rude comment removed by staff.', 'Hidden', NULL, NULL);
+-- Reviews start empty. Customer-submitted feedback is added after an eligible completed stay.

@@ -230,6 +230,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const stateSelect=homestayEditor.querySelector('[data-state-select]');
     const citySelect=homestayEditor.querySelector('[data-location-city-select]');
     const otherCity=homestayEditor.querySelector('[data-city-other]');
+    const otherState=homestayEditor.querySelector('[data-state-other]');
+    const syncOtherState=()=>{if(!stateSelect||!otherState)return;const needsCustom=stateSelect.value==='__other';otherState.hidden=!needsCustom;otherState.required=needsCustom;};
     const syncCityOptions=(reset=false)=>{
       if(!stateSelect||!citySelect)return;
       const current=citySelect.value;
@@ -240,13 +242,14 @@ document.addEventListener('DOMContentLoaded',()=>{
       const needsCustom=citySelect.value==='__other';
       if(otherCity){otherCity.hidden=!needsCustom;otherCity.required=needsCustom;}
     };
-    stateSelect?.addEventListener('change',()=>syncCityOptions(true));
+    stateSelect?.addEventListener('change',()=>{syncOtherState();syncCityOptions(true);});
     citySelect?.addEventListener('change',()=>syncCityOptions(false));
-    syncCityOptions();
+    syncOtherState();syncCityOptions();
     const values=key=>homestayEditor.querySelector(`[data-ai-source="${key}"]`)?.value?.trim()||'—';
     const updateAiSummary=()=>{
       const selectedCity=citySelect?.value==='__other'?(otherCity?.value?.trim()||'—'):(citySelect?.value||'—');
-      const location=[selectedCity,values('state')].filter(value=>value!=='—').join(', ')||'—';
+      const selectedState=stateSelect?.value==='__other'?(otherState?.value?.trim()||'—'):(stateSelect?.value||'—');
+      const location=[selectedCity,selectedState].filter(value=>value!=='—').join(', ')||'—';
       const summaries={location,capacity:`${values('capacity')} guests`,bedrooms:values('bedrooms'),bathrooms:values('bathrooms')};
       Object.entries(summaries).forEach(([key,value])=>{const target=homestayEditor.querySelector(`[data-ai-summary="${key}"]`);if(target)target.textContent=value;});
       const facilities=Array.from(homestayEditor.querySelectorAll('[data-ai-facility]:checked')).map(input=>input.parentElement?.querySelector('span')?.textContent?.trim()).filter(Boolean);const target=homestayEditor.querySelector('[data-ai-summary="facilities"]');
