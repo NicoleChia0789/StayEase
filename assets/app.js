@@ -81,6 +81,30 @@ document.addEventListener('DOMContentLoaded',()=>{
     const open=menu?.classList.toggle('is-open')||false;
     button.setAttribute('aria-expanded',String(open));
   }));
+  const galleryDialog=document.querySelector('[data-gallery-dialog]');
+  if(galleryDialog){
+    const photos=Array.from(document.querySelectorAll('[data-gallery-photo]'));
+    const galleryImage=galleryDialog.querySelector('[data-gallery-dialog-image]');
+    const galleryCount=galleryDialog.querySelector('[data-gallery-count]');
+    let galleryIndex=0;
+    const showPhoto=index=>{
+      if(!photos.length)return;
+      galleryIndex=(index+photos.length)%photos.length;
+      const photo=photos[galleryIndex];
+      galleryImage.src=photo.currentSrc||photo.src;
+      galleryImage.alt=photo.alt;
+      galleryCount.textContent='Photo '+(galleryIndex+1)+' of '+photos.length;
+    };
+    photos.forEach(photo=>{
+      const open=()=>{showPhoto(Number(photo.dataset.galleryIndex||0));galleryDialog.showModal();};
+      photo.addEventListener('click',open);
+      photo.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
+    });
+    galleryDialog.querySelector('[data-gallery-close]')?.addEventListener('click',()=>galleryDialog.close());
+    galleryDialog.querySelector('[data-gallery-prev]')?.addEventListener('click',()=>showPhoto(galleryIndex-1));
+    galleryDialog.querySelector('[data-gallery-next]')?.addEventListener('click',()=>showPhoto(galleryIndex+1));
+    galleryDialog.addEventListener('click',event=>{if(event.target===galleryDialog)galleryDialog.close();});
+  }
   document.addEventListener('click',event=>{
     document.querySelectorAll('.account-menu.is-open').forEach(menu=>{
       if(!menu.contains(event.target)){menu.classList.remove('is-open');menu.querySelector('[data-account-toggle]')?.setAttribute('aria-expanded','false');}
@@ -193,9 +217,26 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   const homestayEditor=document.querySelector('[data-homestay-editor]');
   if(homestayEditor){
+    const stateSelect=homestayEditor.querySelector('[data-state-select]');
+    const citySelect=homestayEditor.querySelector('[data-location-city-select]');
+    const otherCity=homestayEditor.querySelector('[data-city-other]');
+    const syncCityOptions=(reset=false)=>{
+      if(!stateSelect||!citySelect)return;
+      const current=citySelect.value;
+      const options=Array.from(citySelect.querySelectorAll('option[data-state]'));
+      options.forEach(option=>{option.hidden=option.dataset.state!==stateSelect.value;});
+      const selected=options.find(option=>option.value===current);
+      if(reset&&selected?.dataset.state!==stateSelect.value){citySelect.value='__other';if(otherCity)otherCity.value='';}
+      const needsCustom=citySelect.value==='__other';
+      if(otherCity){otherCity.hidden=!needsCustom;otherCity.required=needsCustom;}
+    };
+    stateSelect?.addEventListener('change',()=>syncCityOptions(true));
+    citySelect?.addEventListener('change',()=>syncCityOptions(false));
+    syncCityOptions();
     const values=key=>homestayEditor.querySelector(`[data-ai-source="${key}"]`)?.value?.trim()||'—';
     const updateAiSummary=()=>{
-      const location=[values('city'),values('state')].filter(value=>value!=='—').join(', ')||'—';
+      const selectedCity=citySelect?.value==='__other'?(otherCity?.value?.trim()||'—'):(citySelect?.value||'—');
+      const location=[selectedCity,values('state')].filter(value=>value!=='—').join(', ')||'—';
       const summaries={location,capacity:`${values('capacity')} guests`,bedrooms:values('bedrooms'),bathrooms:values('bathrooms')};
       Object.entries(summaries).forEach(([key,value])=>{const target=homestayEditor.querySelector(`[data-ai-summary="${key}"]`);if(target)target.textContent=value;});
       const facilities=Array.from(homestayEditor.querySelectorAll('[data-ai-facility]:checked')).map(input=>input.parentElement?.querySelector('span')?.textContent?.trim()).filter(Boolean);const target=homestayEditor.querySelector('[data-ai-summary="facilities"]');

@@ -423,3 +423,16 @@ body{background:var(--main-background);color:var(--text-primary);}
 .promo-feature p{color:#F4EEE3;}
 .promo-feature code{border-color:rgba(255,255,255,.62);background:rgba(19,38,30,.56);color:#FFF9EF;}
 @media(max-width:700px){.promo-feature{min-height:260px;padding:23px;}.promo-feature>b{font-size:32px;}}
+.stay-photo-dialog{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(94vw,1100px);max-width:1100px;max-height:94vh;padding:50px 58px 36px;border:1px solid #d6c9af;border-radius:14px;background:#172f25;color:#fff;box-shadow:0 24px 80px #101a1570;}
+.stay-photo-dialog::backdrop{background:#101a15d9;backdrop-filter:blur(4px);}
+.stay-photo-dialog>img{display:block;width:100%;height:min(72vh,720px);object-fit:contain;border-radius:8px;}
+.stay-photo-dialog>button{position:absolute;top:12px;border:1px solid #ffffff60;border-radius:50%;width:40px;height:40px;background:#ffffff18;color:#fff;font-size:26px;cursor:pointer;}
+.stay-photo-dialog>[data-gallery-close]{right:12px;}
+.stay-photo-dialog>[data-gallery-prev]{left:12px;top:50%;}
+.stay-photo-dialog>[data-gallery-next]{right:12px;top:50%;}
+.stay-photo-dialog>p{text-align:center;color:#f1e2c8;margin:14px 0 0;}
+[data-gallery-photo]{cursor:zoom-in;}
+.homestay-form-layout [data-city-other][hidden]{display:none;}
+.cancellation-reason-field{margin:10px 0;}
+.payment-status.partially-refunded{background:#e8e0d4;color:#614f37;border:1px solid #c5aa7b;}
+@media(max-width:600px){.stay-photo-dialog{padding:52px 48px 26px;}.stay-photo-dialog>img{height:70vh;}}

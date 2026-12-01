@@ -23,6 +23,7 @@
 | `customer-management.php` | PHP + HTML | 员工的顾客列表、查看顾客资料和顾客账号管理页面。 |
 | `live-modules.php` | PHP + HTML | 连接数据库的页面主体：顾客资料、房源、预订、可订日历、促销、价格规则、付款、发票和评价。 |
 | `module-actions.php` | PHP | 接收表单，检查输入和权限，再新增或更新房源、预订、付款、评价等记录。 |
+| `receipt-pdf.php` | PHP | 登录后生成单笔已付款记录的 PDF 收据；显示交易编号、付款方法、入住时间和退款摘要。 |
 | `customer-availability-calendar.php` | PHP + HTML | 顾客预订时显示可订、已订和封锁日期，并协助选择日期。 |
 | `home-search.php` | HTML + PHP | 首页的房源搜索表单。 |
 | `stays-page.php` | PHP + HTML | 房源搜索结果、筛选条件和房源卡片。 |
@@ -42,14 +43,17 @@
 ## 数据库文件
 
 - `database/stayease.sql`：主要建库脚本，创建表和关系并放入基础演示数据。
+- `database/upgrade-booking-receipt-review-rules.sql`：给已经建立的旧数据库使用的一次性升级脚本，增加房源入住/退房时间、退款和评价审核记录表。全新安装不要重复导入此升级脚本。
 - `database/curate-verified-homestays.sql`：把现有示范房源更新成当前精选房源资料。按照 README 的全新安装步骤，在导入主 SQL 后再导入这份脚本。
 - `database/stayease-current-schema-for-erd.sql`：给 ERD / data dictionary 使用的结构参考，不带完整演示资料。它不是用来替代主安装脚本的。
 - 其余 `database/*.sql`：过去为已建立数据库准备的单次升级或资料更新脚本。全新安装通常不需要逐一导入；保留在开发档案中可供升级旧数据库时参考。不要把所有升级脚本一起导入新数据库。
+- `payment_refund_log`（在主 SQL 中建立）：保存每次退款的金额、原因、员工及时间；原 `payments` 记录继续保留原付款金额和累计退款金额。
 
 ## 其他项目文件
 
 - `README.md`：XAMPP 安装步骤、演示账号说明和功能范围。
 - `docs/mockup-screen-guide.md`：38 个画面的标题、说明和截图建议。
+- `docs/issue-audit.md`：把队友的 16 项问题清单对照目前实现，并单独标注原文件没有说明的 Home Screen 01–04。
 - `.gitignore`：说明哪些本机资料不应进入 Git，例如 `.env`。
 - `.htaccess`：Apache 的目录访问规则，也会阻止浏览器直接读取 `.env`。
 - `.env`：本机数据库或 Gemini 设置。它不应发给队友或放进作业 ZIP；他们可以按自己的电脑设置环境。

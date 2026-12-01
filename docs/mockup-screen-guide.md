@@ -164,12 +164,12 @@ The form captures the code, discount type and amount, minimum nights and spend, 
 ### 30. Customer payment records
 
 Route: `?page=payments-customer`  
-Customers can review their payment history, including reference, homestay, method, amount and status. Each record opens its details; paid records can link to an invoice.
+Customers can review their payment history, including reference, homestay, method, amount and status. Each payment opens its details; completed payments can download a separate PDF receipt.
 
 ### 31. Payment details
 
 Route: `?page=payment-detail`  
-The transaction summary links a payment to its booking and customer, and displays method, amount, reference and status. This demo records the payment when the customer submits it; there is no receipt-verification action.
+The transaction summary links a payment to its booking and customer, and displays method, amount, reference, paid date and status. This demo records the payment when the customer submits it; there is no receipt-verification action.
 
 ### 32. Payment verification queue
 
@@ -179,12 +179,12 @@ Staff can filter payment records by customer and inspect the recorded payment hi
 ### 33. Refund or void payment
 
 Route: `?page=refund-payment`  
-Staff can record a refund for a paid transaction by entering the refund amount and an optional note. There are no approve/reject controls. The original payment remains in the record with its updated refund status.
+Staff can record a full or partial refund for a paid transaction. A reason is required, the amount is capped at the remaining refundable balance, and each refund is kept in a separate history with staff and time. There are no approve/reject controls.
 
 ### 34. E-Invoice preview
 
 Route: `?page=invoice`  
-The invoice presents StayEase and customer information, booking reference, homestay, dates, payment method and amount. It is available for paid or refunded transactions. “Print / Save PDF” uses the browser print dialog; the email action on the invoice list prepares a message in the user's email app and does not send it automatically.
+The invoice page shows the completed stay's payment document and can be printed through the browser. The dedicated receipt PDF is the proof generated immediately after payment and includes payment method, transaction reference, date and refund summary. The email action on the invoice list prepares a message in the user's email app and does not send it automatically. A separate invoice available before payment is not implemented.
 
 ## Module 6 — Ratings and Reviews Management
 
@@ -210,4 +210,4 @@ Staff can search review records, filter visible or hidden content, and identify 
 
 ## Prototype scope note
 
-The screen catalogue groups the assignment's 38 screen concepts. The page router sends the listed customer and staff routes to the current website modules; whether a screen reads or changes the database depends on that module. Some labels and example content remain representative coursework data. Login, registration, profile, booking, payment simulation, invoice, homestay management, availability, promotions and reviews use the PHP/MySQL system. Gemini description generation requires server configuration. No payment gateway is connected.
+The screen catalogue groups the assignment's 38 screen concepts. The page router sends the listed customer and staff routes to the current website modules; whether a screen reads or changes the database depends on that module. Some labels and example content remain representative coursework data. Login, registration, profile, booking, payment simulation, invoice, homestay management, availability, promotions and reviews use the PHP/MySQL system. Gemini description generation requires server configuration. No payment gateway is connected. See `docs/issue-audit.md` for the supplied issue list, current handling and the four unspecified home-screen items.

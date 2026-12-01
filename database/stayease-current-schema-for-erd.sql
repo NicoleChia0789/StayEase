@@ -35,6 +35,8 @@ CREATE TABLE homestays (
   bedrooms     TINYINT UNSIGNED NOT NULL,
   bathrooms    TINYINT UNSIGNED NOT NULL,
   capacity     TINYINT UNSIGNED NOT NULL,         -- max guests
+  check_in_time TIME NOT NULL DEFAULT '15:00:00',
+  check_out_time TIME NOT NULL DEFAULT '12:00:00',
   base_price   DECIMAL(10,2) NOT NULL,            -- RM per night before any pricing rule
   status       ENUM('Active','Maintenance','Inactive') NOT NULL DEFAULT 'Active',  -- Inactive = soft delete
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -213,8 +215,10 @@ CREATE TABLE payments (
   payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash') NOT NULL,
   reference_no    VARCHAR(50)   NULL,
   proof_path      VARCHAR(255)  NULL,             -- uploaded transfer slip (path only)
-  status          ENUM('Pending','Paid','Rejected','Void','Refunded') NOT NULL DEFAULT 'Pending', -- Rejected is retained for historical compatibility
+  status          ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending', -- legacy Rejected retained for compatibility
   refund_amount   DECIMAL(10,2) NOT NULL DEFAULT 0,
+  refund_reason   VARCHAR(255) NULL,
+  refunded_at     DATETIME NULL,
   remarks         VARCHAR(255)  NULL,
   paid_at         DATETIME NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -226,6 +230,20 @@ CREATE TABLE payments (
   CONSTRAINT fk_payments_verifier FOREIGN KEY (verified_by) REFERENCES users (user_id),
   CONSTRAINT chk_payments_amount  CHECK (amount > 0),
   CONSTRAINT chk_payments_refund  CHECK (refund_amount >= 0 AND refund_amount <= amount)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE payment_refund_log (
+  refund_id    INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  payment_id   INT UNSIGNED NOT NULL,
+  staff_id     INT UNSIGNED NOT NULL,
+  amount       DECIMAL(10,2) NOT NULL,
+  reason       VARCHAR(255) NOT NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (refund_id),
+  KEY idx_refund_log_payment (payment_id),
+  CONSTRAINT fk_refund_log_payment FOREIGN KEY (payment_id) REFERENCES payments (payment_id) ON DELETE CASCADE,
+  CONSTRAINT fk_refund_log_staff FOREIGN KEY (staff_id) REFERENCES users (user_id),
+  CONSTRAINT chk_refund_log_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -240,6 +258,9 @@ CREATE TABLE reviews (
   rating       TINYINT UNSIGNED NOT NULL,
   comment      TEXT NULL,
   status       ENUM('Visible','Hidden') NOT NULL DEFAULT 'Visible',    -- Hidden = deleted by staff (moderation)
+  hidden_reason VARCHAR(255) NULL,
+  hidden_by    INT UNSIGNED NULL,
+  hidden_at    DATETIME NULL,
   staff_reply  TEXT NULL,
   replied_at   DATETIME NULL,
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -248,7 +269,21 @@ CREATE TABLE reviews (
   UNIQUE KEY uq_reviews_booking (booking_id),
   CONSTRAINT fk_reviews_booking FOREIGN KEY (booking_id) REFERENCES bookings (booking_id),
   CONSTRAINT fk_reviews_replier FOREIGN KEY (replied_by) REFERENCES users (user_id),
+  CONSTRAINT fk_reviews_hidden_by FOREIGN KEY (hidden_by) REFERENCES users (user_id),
   CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE review_moderation_log (
+  log_id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  review_id   INT UNSIGNED NOT NULL,
+  action      ENUM('Hidden','Visible') NOT NULL,
+  reason      VARCHAR(255) NULL,
+  staff_id    INT UNSIGNED NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (log_id),
+  KEY idx_review_moderation_review (review_id),
+  CONSTRAINT fk_review_moderation_review FOREIGN KEY (review_id) REFERENCES reviews (review_id),
+  CONSTRAINT fk_review_moderation_staff FOREIGN KEY (staff_id) REFERENCES users (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Helper view: average rating per homestay (used by homestay list, PDF report)
