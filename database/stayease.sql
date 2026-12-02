@@ -169,6 +169,10 @@ CREATE TABLE bookings (
   status          ENUM('Pending','Confirmed','Checked-in','Checked-out','Cancelled') NOT NULL DEFAULT 'Pending',
   booking_source  ENUM('Online','Walk-in','Phone') NOT NULL DEFAULT 'Online',
   cancel_reason   VARCHAR(255) NULL,
+  cancel_request_status ENUM('None','Pending','Approved','Rejected') NOT NULL DEFAULT 'None',
+  cancel_requested_at DATETIME NULL,
+  cancel_decision_reason VARCHAR(255) NULL,
+  cancel_decided_at DATETIME NULL,
   cancelled_at    DATETIME NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -234,7 +238,7 @@ CREATE TABLE payments (
   verified_by     INT UNSIGNED  NULL,             -- staff who approved / rejected
   amount          DECIMAL(10,2) NOT NULL,
   payment_type    ENUM('Deposit','Full','Balance') NOT NULL,
-  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash') NOT NULL,
+  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet') NOT NULL,
   reference_no    VARCHAR(50)   NULL,
   proof_path      VARCHAR(255)  NULL,             -- uploaded transfer slip (path only)
   status          ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending',
@@ -489,15 +493,15 @@ INSERT INTO blocked_dates (homestay_id, created_by, start_date, end_date, reason
 INSERT INTO payments (booking_id, verified_by, amount, payment_type, payment_method, reference_no, status, refund_amount, remarks, paid_at) VALUES
 (1, 1, 1336.50, 'Full', 'Online Banking', 'FPX-0001', 'Paid', 0, NULL, '2026-08-30 14:05:00'),
 (2, 1, 869.40, 'Full', 'E-Wallet', 'TNG-0002', 'Paid', 0, NULL, '2026-09-10 09:20:00'),
-(3, 2, 950.40, 'Full', 'Bank Transfer', 'TRF-0003', 'Paid', 0, NULL, '2026-10-02 18:40:00'),
+(3, 2, 950.40, 'Full', 'Online Banking', 'TRF-0003', 'Paid', 0, NULL, '2026-10-02 18:40:00'),
 (4, 1, 870.00, 'Full', 'Online Banking', 'FPX-0004', 'Paid', 0, NULL, '2026-10-15 11:00:00'),
 (5, 2, 831.60, 'Full', 'E-Wallet', 'TNG-0005', 'Paid', 0, NULL, '2026-10-25 20:15:00'),
-(6, 1, 235.98, 'Deposit', 'Online Banking', 'FPX-0006', 'Paid', 0, '30% deposit', '2026-11-01 10:30:00'),
-(7, NULL, 1202.85, 'Full', 'Bank Transfer', 'TRF-0007', 'Pending', 0, 'Awaiting staff verification', NULL),
+(6, 1, 786.60, 'Full', 'Online Banking', 'FPX-0006', 'Paid', 0, NULL, '2026-11-01 10:30:00'),
+(7, NULL, 1202.85, 'Full', 'Online Banking', 'TRF-0007', 'Pending', 0, 'Awaiting staff verification', NULL),
 (8, 1, 1275.75, 'Full', 'Online Banking', 'FPX-0008', 'Paid', 0, NULL, '2026-11-03 16:45:00'),
 (9, 2, 851.00, 'Full', 'E-Wallet', 'TNG-0009', 'Refunded', 425.50, '50% refund per cancellation policy', '2026-11-04 13:10:00'),
-(10, 2, 690.00, 'Full', 'Cash', NULL, 'Paid', 0, 'Paid at office', '2026-11-04 15:00:00'),
+(10, 2, 690.00, 'Full', 'Online Banking', NULL, 'Paid', 0, 'Paid at office', '2026-11-04 15:00:00'),
 (12, 1, 598.00, 'Full', 'Online Banking', 'FPX-0012', 'Paid', 0, NULL, '2026-09-12 08:55:00'),
-(12, 1, 30.00, 'Balance', 'Cash', NULL, 'Void', 0, 'Entered by mistake', NULL);
+(12, 1, 30.00, 'Balance', 'Online Banking', NULL, 'Void', 0, 'Entered by mistake', NULL);
 
 -- Reviews start empty. Customer-submitted feedback is added after an eligible completed stay.

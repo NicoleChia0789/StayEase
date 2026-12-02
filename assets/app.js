@@ -78,11 +78,24 @@ document.addEventListener('DOMContentLoaded',()=>{
     const dialog=button.closest('form')?.querySelector('[data-cancel-booking-dialog]');
     if(!dialog)return;
     dialog.showModal();
-    dialog.querySelector('textarea[name="cancel_reason"]')?.focus();
+    dialog.querySelector('select[name="cancel_reason_option"]')?.focus();
   }));
+  document.querySelectorAll('[data-cancel-reason]').forEach(select=>{
+    const panel=select.form?.querySelector('[data-cancel-other]');
+    const input=panel?.querySelector('textarea[name="cancel_reason_other"]');
+    const sync=()=>{const show=select.value==='Other';if(panel)panel.hidden=!show;if(input){input.disabled=!show;input.required=show;if(!show)input.value='';}};
+    select.addEventListener('change',sync);sync();
+  });
   document.querySelectorAll('[data-cancel-dialog-close]').forEach(button=>button.addEventListener('click',()=>{
     button.closest('dialog')?.close();
   }));
+
+  document.querySelectorAll('[data-payment-method]').forEach(input=>input.addEventListener('change',()=>{
+    const form=input.closest('form');
+    form?.querySelectorAll('[data-payment-fields]').forEach(panel=>{const active=panel.dataset.paymentFields===input.value;panel.hidden=!active;panel.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!active);});
+    form?.querySelectorAll('.payment-method-option').forEach(label=>label.classList.toggle('is-selected',label.contains(input)));
+  }));
+  document.querySelectorAll('[data-payment-method]:checked').forEach(input=>input.dispatchEvent(new Event('change',{bubbles:true})));
 
   const staffToggle=document.querySelector('[data-staff-sidebar-toggle]');
   if(staffToggle){
