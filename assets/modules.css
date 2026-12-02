@@ -340,6 +340,49 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .saved-property-photos{margin:5px 0 18px;}.saved-property-photos>.field-kicker{font-size:10px;letter-spacing:.8px;color:var(--text-secondary);}
 @media(max-width:760px){.facility-check-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.ai-context-stats{grid-template-columns:repeat(2,minmax(0,1fr));}.ai-photo-preview{grid-template-columns:1fr;}}
 @media(max-width:560px){.homestay-form-layout{padding:16px!important;}.ai-panel-heading{flex-direction:column;gap:10px;}.ai-generator-box{grid-template-columns:1fr;}.ai-tone-field{grid-column:1;grid-row:auto;min-width:0;}.ai-generator-status{grid-column:1;}.ai-context-stats{gap:10px;}.ai-property-context{padding:14px;}.ai-upload-file>img{flex-basis:64px;width:64px;height:54px;}}
+
+/* Keep employee workflows centered and make booking/refund states easy to scan. */
+.staff-layout .module-page>.mock-panel,.staff-layout .module-page>.refund-requests-panel{width:100%;margin-inline:auto;}
+.staff-layout .two-panels{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;justify-content:center;}
+.staff-layout .two-panels>.mock-panel{min-width:0;}
+.booking-status-pill{align-items:center;min-height:30px;padding:6px 11px;border-radius:999px;background:#f7e8c7;color:#765117;font-size:12px;font-weight:700;white-space:nowrap;}
+.booking-status-pill.confirmed,.booking-status-pill.checked-in,.booking-status-pill.checked-out{background:#d7ead9;color:#1f6937;}
+.booking-status-pill.checked-out{background:#dce8ef;color:#3c6078;}
+.booking-status-pill.cancelled{background:#f5d9d6;color:#a5322c;}
+.booking-status-pill.completed{background:#dce8ef;color:#3c6078;}
+.booking-detail-actions{display:flex;justify-content:flex-end;margin-top:15px;}
+.two-panels .staff-cancel-booking-form,.two-panels .cancel-booking-form{display:flex;justify-content:flex-end;margin-top:15px;}
+.saved-photo-item{position:relative;}
+.saved-photo-remove{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:32px;height:32px;border:1px solid #e3b9ae;border-radius:50%;background:#fffaf6;color:#a5322c;font-size:23px;line-height:1;cursor:pointer;box-shadow:0 3px 9px #18291e20;}
+.saved-photo-remove:hover{background:#f5d9d6;}
+.refund-policy{margin:0 0 20px;padding:14px 16px;border:1px solid #d4c6ab;border-radius:12px;background:#f8f2e6;}
+.refund-policy>summary{color:var(--text-primary);font-weight:700;cursor:pointer;}
+.refund-policy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin-top:14px;}
+.refund-policy-grid p{display:grid;gap:4px;margin:0;padding:11px 13px;border-radius:9px;background:var(--main-background);}
+.refund-policy-grid b{font-size:13px;color:var(--text-primary);}.refund-policy-grid span{font-size:12px;line-height:1.5;color:var(--text-secondary);}
+.refund-request-list{display:grid;gap:14px;}
+.refund-request-card{display:grid;gap:15px;padding:18px 20px;border:1px solid #d8cfbd;border-radius:13px;background:var(--main-background);}
+.refund-request-summary{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;}
+.refund-request-summary h3{margin:4px 0;font:500 21px/1.25 var(--serif);color:var(--text-primary);}
+.refund-request-summary p{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.5;}
+.refund-request-facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.3fr);gap:18px;padding:13px 0;border-top:1px solid #e2dacb;border-bottom:1px solid #e2dacb;}
+.refund-request-facts small{font-size:10px;letter-spacing:.8px;color:var(--text-secondary);font-weight:700;}
+.refund-request-facts p{margin:5px 0 0;line-height:1.55;color:var(--text-primary);overflow-wrap:anywhere;}
+.refund-request-facts strong{display:block;margin-top:7px;font-size:17px;color:var(--text-primary);}
+.refund-decision-note{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.5;}
+.refund-request-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 18px;align-items:end;margin:0;}
+.refund-request-actions .mock-field{margin:0;min-width:0;}
+.refund-request-actions .panel-actions{justify-content:flex-end;margin:0;}
+.refund-process-form{grid-template-columns:minmax(0,1fr) auto;}
+.refund-empty{padding:24px;text-align:center;}
+.payment-status.approved{background:#dcebe0;color:#28613d;}
+.payment-status.rejected{background:#f5d9d6;color:#a5322c;}
+.payment-status.no-refund-due{background:#e8e4da;color:#5f625b;}
+.payment-status.pending-approval{background:#f7e8c7;color:#765117;}
+.page-backbar{width:min(calc(100% - 2*clamp(16px,3vw,48px)),var(--content-width));}
+.staff-layout .page-backbar{width:calc(100% - 272px - clamp(24px,4vw,56px));}
+@media(max-width:900px){.staff-layout .page-backbar{width:calc(100% - 240px - 32px);}}
+@media(max-width:700px){.staff-layout .page-backbar,.staff-layout.staff-sidebar-collapsed .page-backbar{width:calc(100% - 30px);}.staff-layout .two-panels{grid-template-columns:1fr;}.refund-policy-grid{grid-template-columns:1fr;}.refund-request-actions,.refund-process-form{grid-template-columns:1fr;}.refund-request-actions .panel-actions{justify-content:stretch;}.refund-request-actions .panel-actions .mock-button{flex:1;}.refund-request-summary{align-items:flex-start;flex-direction:column;}.refund-request-facts{grid-template-columns:1fr;gap:12px;}}
 .ai-generator-box .ai-generate-button{background:var(--accent-color);border-color:var(--accent-color);color:var(--on-accent);}.ai-generator-box .ai-generate-button:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff;}
 .ai-suggestion-review{display:grid;gap:11px;padding:17px 19px;margin-top:14px;border:1px solid #cdbb96;border-radius:12px;background:#f4ecd9;}.ai-suggestion-review h3{margin:0;color:var(--text-primary);font:600 16px/1.3 var(--sans);}.ai-suggestion-review p{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.55;}.ai-suggestion-values{display:flex;flex-wrap:wrap;gap:8px 18px;}.ai-suggestion-values>span{font-size:13px;color:var(--text-secondary);}.ai-suggestion-values b{color:var(--text-primary);font-weight:650;}
 .draft-stale-chip{margin-left:7px;background:#f6ebd6;color:#805a20;}.availability-result ul{margin:0;padding-left:20px;}.availability-result li+li{margin-top:5px;}.availability-result .button{margin-top:10px;}

@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       control.parentElement?.querySelector(':scope > [data-validation-message]')?.remove();
     };
     form.addEventListener('submit',event=>{
-      if(form.id==='ai-photo-form'||['generate_ai_description','add_facility','remove_staged_photo'].includes(event.submitter?.value))return;
+      if(form.id==='ai-photo-form'||['generate_ai_description','add_facility','remove_staged_photo','remove_homestay_photo'].includes(event.submitter?.value))return;
       const controls=Array.from(form.querySelectorAll('input,select,textarea')).filter(control=>!control.disabled&&control.type!=='hidden');
       const invalid=controls.filter(control=>!control.checkValidity());
       controls.forEach(control=>clearValidation(control));
@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   document.querySelectorAll('[data-page-back]').forEach(button=>button.addEventListener('click',()=>{
     const fallback=button.dataset.fallback||'?';
-    try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){history.back();return;}}catch{}
+    // 回到当前流程的父页面，而不是撤销日期选择等同页操作。
     location.assign(fallback);
   }));
 
@@ -80,6 +80,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     dialog.showModal();
     dialog.querySelector('select[name="cancel_reason_option"]')?.focus();
   }));
+  document.querySelectorAll('.refund-request-actions').forEach(form=>form.addEventListener('submit',event=>{
+    if(event.submitter?.value!=='Rejected')return;
+    const reason=form.querySelector('[name="decision_reason"]');
+    if(reason&&!reason.value.trim()){event.preventDefault();reason.setCustomValidity('Add a reason before rejecting the refund.');reason.reportValidity();reason.focus();}
+  }));
+  document.querySelectorAll('.refund-request-actions [name="decision_reason"]').forEach(field=>field.addEventListener('input',()=>field.setCustomValidity('')));
   document.querySelectorAll('[data-cancel-reason]').forEach(select=>{
     const panel=select.form?.querySelector('[data-cancel-other]');
     const input=panel?.querySelector('textarea[name="cancel_reason_other"]');
@@ -233,7 +239,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       else if(files.some(file=>file.size>5*1024*1024))error='Each photo must be 5 MB or smaller.';
       else if(total>25*1024*1024)error='The selected photos must total 25 MB or less.';
       else if(photoInput.hasAttribute('data-ai-photo-input')&&files.length<1)error='Choose 1 to 5 photos.';
-      else if(generating&&photoInput.hasAttribute('data-homestay-photo-input')&&files.length<1&&Number(photoInput.dataset.pendingCount||0)<1)error='Choose at least one photo before generating a description.';
+      else if(generating&&photoInput.hasAttribute('data-homestay-photo-input')&&files.length<1&&Number(photoInput.dataset.pendingCount||0)<1&&Number(photoInput.dataset.savedCount||0)<1)error='Choose at least one photo before generating a description.';
       photoInput.setCustomValidity(error);
       if(preview){preview.replaceChildren();files.forEach((file,index)=>{
         const row=document.createElement('div');row.className='ai-upload-file';
@@ -247,9 +253,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     photoInput.addEventListener('change',render);
     if(dropzone){['dragenter','dragover'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.add('is-dragging');}));['dragleave','drop'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.remove('is-dragging');}));dropzone.addEventListener('drop',event=>setFiles(Array.from(event.dataTransfer?.files||[])));}
     form?.addEventListener('submit',event=>{
-      const submitter=event.submitter;const generating=submitter?.value==='generate_ai_description'||form.id==='ai-photo-form';const addingFacility=submitter?.value==='add_facility';const removingStagedPhoto=submitter?.value==='remove_staged_photo';render(generating);
+      const submitter=event.submitter;const generating=submitter?.value==='generate_ai_description'||form.id==='ai-photo-form';const addingFacility=submitter?.value==='add_facility';const removingStagedPhoto=submitter?.value==='remove_staged_photo';const removingSavedPhoto=submitter?.value==='remove_homestay_photo';render(generating);
       if(form.hasAttribute('data-homestay-editor')){const actionField=form.querySelector('input[type="hidden"][name="action"]');if(actionField)actionField.value=submitter?.value||'save_homestay';}
-      if(addingFacility||removingStagedPhoto)return;
+      if(removingSavedPhoto){const idField=form.querySelector('[data-photo-remove-id]');if(idField){idField.value=submitter.dataset.imageId||'';idField.disabled=false;}}
+      if(addingFacility||removingStagedPhoto||removingSavedPhoto)return;
       if(generating&&!photoInput.checkValidity()){event.preventDefault();photoInput.reportValidity();return;}
       const descriptionField=form.querySelector('[name="description"]');if(generating&&descriptionField)descriptionField.required=false;
       if(generating){if(submitter){submitter.disabled=true;submitter.textContent='Generating description and suggestions…';}return;}

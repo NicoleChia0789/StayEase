@@ -1,5 +1,5 @@
 <?php
-// 员工分两步处理退款：先审核申请，实际退回资金后再登记完成。
+// 员工可在这里查看取消退款申请，并分开处理审核与退款完成状态。
 $refundRequests=[];
 if($pdo){
     $bookingFilter=max(0,(int)($_GET['booking_id']??0));
@@ -9,39 +9,30 @@ if($pdo){
     $refundRequests=$query->fetchAll();
 }
 ?>
-<section class="mock-panel" id="refund-requests">
-  <div class="panel-heading"><div><h2>Cancellation refund requests</h2><p>Approve or reject each request. Mark it Refunded only after the money has actually been returned.</p></div></div>
-  <div class="mock-table-wrap"><table class="mock-table">
-    <thead><tr><th>BOOKING / CUSTOMER</th><th>HOMESTAY / DATES</th><th>CANCELLATION REASON</th><th>AMOUNT</th><th>STATUS / ACTION</th></tr></thead>
-    <tbody>
-    <?php foreach($refundRequests as $request): ?>
-      <tr>
-        <td>#<?= (int)$request['booking_id'] ?> · <?= esc($request['customer']) ?></td>
-        <td><?= esc($request['homestay']) ?><small class="table-subtext"><?= esc($request['check_in']) ?> – <?= esc($request['check_out']) ?></small></td>
-        <td><?= esc($request['cancellation_reason']) ?></td>
-        <td><?= money_precise($request['requested_amount']) ?></td>
-        <td>
-          <span class="payment-status <?= strtolower(str_replace(' ','-',esc($request['status']))) ?>"><?= esc($request['status']) ?></span>
-          <?php if($request['decision_reason']): ?><small class="table-subtext"><?= esc($request['decision_reason']) ?></small><?php endif; ?>
-          <?php if($request['status']==='Pending Approval'): ?>
-            <form method="post" class="refund-request-actions">
-              <input type="hidden" name="action" value="decide_refund_request"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
-              <label class="mock-field"><span>REJECTION REASON (REQUIRED WHEN REJECTING)</span><textarea name="decision_reason" rows="2" maxlength="255" placeholder="Explain why this refund is rejected"></textarea></label>
-              <div class="panel-actions"><button class="mock-button primary" name="decision" value="Approved">Approve refund</button><button class="mock-button outline" name="decision" value="Rejected">Reject refund</button></div>
-            </form>
-          <?php elseif($request['status']==='Approved'): ?>
-            <form method="post" class="refund-request-actions">
-              <input type="hidden" name="action" value="record_approved_refund"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
-              <label class="mock-field"><span>PROCESSING NOTE</span><input name="refund_reason" maxlength="255" required placeholder="Refund sent by bank transfer / e-wallet"></label>
-              <button class="mock-button primary">Record refund processed</button>
-            </form>
-          <?php elseif($request['status']==='No Refund Due'): ?>
-            <small class="table-subtext">No staff action is needed under the cancellation policy.</small>
-          <?php endif; ?>
-        </td>
-      </tr>
-    <?php endforeach; ?>
-    <?php if(!$refundRequests): ?><tr><td colspan="5">No cancellation refund requests.</td></tr><?php endif; ?>
-    </tbody>
-  </table></div>
+<section class="mock-panel refund-requests-panel" id="refund-requests">
+  <div class="panel-heading"><div><h2>Cancellation refund requests</h2><p>Review the policy, decide on pending requests, and record a refund only after it has been sent.</p></div></div>
+  <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when check-in is at least 24 hours away. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
+  <div class="refund-request-list">
+    <?php foreach($refundRequests as $request): $statusClass=strtolower(str_replace(' ','-',(string)$request['status'])); ?>
+      <article class="refund-request-card">
+        <div class="refund-request-summary">
+          <div><span class="eyebrow">BOOKING #<?= (int)$request['booking_id'] ?></span><h3><?=esc($request['homestay'])?></h3><p><?=esc($request['customer'])?> · <?=esc($request['check_in'])?> – <?=esc($request['check_out'])?></p></div>
+          <span class="payment-status <?=esc($statusClass)?>"><?=esc($request['status'])?></span>
+        </div>
+        <div class="refund-request-facts"><div><small>CANCELLATION REASON</small><p><?=nl2br(esc($request['cancellation_reason']))?></p></div><div><small>REQUESTED REFUND</small><strong><?=money_precise($request['requested_amount'])?></strong></div></div>
+        <?php if($request['decision_reason']):?><p class="refund-decision-note"><b>Staff decision:</b> <?=esc($request['decision_reason'])?></p><?php endif;?>
+        <?php if($request['status']==='Pending Approval'): ?>
+          <form method="post" class="refund-request-actions"><input type="hidden" name="action" value="decide_refund_request"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
+            <label class="mock-field"><span>REJECTION REASON · REQUIRED WHEN REJECTING</span><textarea name="decision_reason" rows="2" maxlength="255" placeholder="Explain why this refund is rejected"></textarea></label>
+            <div class="panel-actions"><button class="mock-button primary" name="decision" value="Approved">Approve refund</button><button class="mock-button outline" name="decision" value="Rejected" data-refund-reject>Reject refund</button></div>
+          </form>
+        <?php elseif($request['status']==='Approved'): ?>
+          <form method="post" class="refund-request-actions refund-process-form"><input type="hidden" name="action" value="record_approved_refund"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
+            <label class="mock-field"><span>PROCESSING NOTE</span><input name="refund_reason" maxlength="255" required placeholder="Refund sent by bank transfer / e-wallet"></label><button class="mock-button primary">Record refund processed</button>
+          </form>
+        <?php elseif($request['status']==='No Refund Due'):?><p class="refund-decision-note">No staff action is needed under the cancellation policy.</p><?php endif;?>
+      </article>
+    <?php endforeach;?>
+    <?php if(!$refundRequests):?><div class="empty-state refund-empty"><h3>No cancellation refund requests</h3><p>Requests will appear here when a paid booking is cancelled.</p></div><?php endif;?>
+  </div>
 </section>

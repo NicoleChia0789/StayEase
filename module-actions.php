@@ -60,12 +60,31 @@ function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): v
     }catch(Throwable $e){foreach($saved as $photo)if(is_file($photo['absolute']))@unlink($photo['absolute']);throw $e;}
 }
 
+/** Copy the listing's saved photos into the session's trusted AI staging folder. */
+function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
+    if($homestayId<1)return ['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];
+    $q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');$q->execute([$homestayId]);$paths=$q->fetchAll(PDO::FETCH_COLUMN);
+    $directory=__DIR__.'/uploads/homestays/'.$homestayId;$root=realpath($directory);
+    $targetDirectory=sys_get_temp_dir().DIRECTORY_SEPARATOR.'stayease-ai-pending'.DIRECTORY_SEPARATOR.hash('sha256',session_id());
+    if(!is_dir($targetDirectory)&&!mkdir($targetDirectory,0700,true)&&!is_dir($targetDirectory))throw new RuntimeException('Could not prepare saved photos for AI generation.');
+    $files=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];$mimeExtensions=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
+    foreach($paths as $relative){
+        $real=realpath(__DIR__.'/'.str_replace(['/','\\'],DIRECTORY_SEPARATOR,(string)$relative));
+        if(!$root||!$real||!is_file($real)||!str_starts_with(strtolower($real),strtolower($root.DIRECTORY_SEPARATOR)))continue;
+        $finfo=new finfo(FILEINFO_MIME_TYPE);$mime=$finfo->file($real);if(!isset($mimeExtensions[$mime])||!@getimagesize($real))continue;
+        $tmp=$targetDirectory.DIRECTORY_SEPARATOR.'saved-'.bin2hex(random_bytes(10)).'.'.$mimeExtensions[$mime];
+        if(!copy($real,$tmp))continue;
+        $files['name'][]=basename((string)$relative);$files['tmp_name'][]=$tmp;$files['error'][]=UPLOAD_ERR_OK;$files['size'][]=(int)filesize($tmp);
+    }
+    return $files;
+}
+
 /** Handle database-backed actions shared by StayEase modules. */
 function handle_module_action(string $action, ?PDO $pdo): void {
-    $actions=['save_homestay','add_facility','remove_staged_photo','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','create_booking','change_booking_status','cancel_booking','staff_cancel_booking','record_offline_payment','decide_cancel_request','decide_refund_request','record_approved_refund','create_block','update_block','remove_block','submit_payment','cancel_payment','save_review','moderate_review','reply_review','save_profile','change_password','deactivate_account'];
+    $actions=['save_homestay','add_facility','remove_staged_photo','remove_homestay_photo','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','create_booking','change_booking_status','cancel_booking','staff_cancel_booking','record_offline_payment','decide_cancel_request','decide_refund_request','record_approved_refund','create_block','update_block','remove_block','submit_payment','cancel_payment','save_review','moderate_review','reply_review','save_profile','change_password','deactivate_account'];
     if (!in_array($action,$actions,true)) return;
     if (!current_user()) { flash('Sign in to continue.','error'); go('?page=login'); }
-    $staffActions=['save_homestay','add_facility','remove_staged_photo','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','change_booking_status','staff_cancel_booking','record_offline_payment','decide_cancel_request','decide_refund_request','record_approved_refund','create_block','update_block','remove_block','moderate_review','reply_review'];
+    $staffActions=['save_homestay','add_facility','remove_staged_photo','remove_homestay_photo','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','change_booking_status','staff_cancel_booking','record_offline_payment','decide_cancel_request','decide_refund_request','record_approved_refund','create_block','update_block','remove_block','moderate_review','reply_review'];
     if (in_array($action,$staffActions,true) && current_user()['role']!=='Staff') { http_response_code(403); exit('Staff access only.'); }
     if ($action==='save_review' && current_user()['role']!=='User') { http_response_code(403); exit('Customer access only.'); }
     if (!$pdo) {
@@ -85,6 +104,17 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $pending=$_SESSION['homestay_pending_photos'][$id]??[];
             if(isset($pending[$index])){@unlink($pending[$index]['tmp']);unset($pending[$index]);$_SESSION['homestay_pending_photos'][$id]=array_values($pending);}
             flash('Photo removed from this form.');go('?page=homestay-form'.($id?'&id='.$id:'').'#description-editor');
+        }
+        if($action==='remove_homestay_photo'){
+            $id=(int)($_POST['homestay_id']??0);$imageId=(int)($_POST['remove_homestay_photo_id']??0);
+            $_SESSION['homestay_form_values'][$id]=array_intersect_key($_POST,array_flip(['name','state','state_other','city','city_other','address','description','bedrooms','bathrooms','capacity','base_price','status','check_in_time','check_out_time','tags','tone']));
+            try{stage_homestay_ai_photos($_FILES['photos']??[],$id);}catch(Throwable $e){}
+            $pdo->beginTransaction();$q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE image_id=? AND homestay_id=? FOR UPDATE');$q->execute([$imageId,$id]);$relative=$q->fetchColumn();
+            if(!$relative){$pdo->rollBack();flash('That property photo was already removed.','error');go('?page=homestay-form&id='.$id.'#description-editor');}
+            $pdo->prepare('DELETE FROM homestay_images WHERE image_id=? AND homestay_id=?')->execute([$imageId,$id]);$q=$pdo->prepare('SELECT COUNT(*) FROM homestay_images WHERE homestay_id=? AND is_cover=1');$q->execute([$id]);
+            if((int)$q->fetchColumn()===0){$q=$pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? ORDER BY sort_order,image_id LIMIT 1');$q->execute([$id]);if($nextCover=$q->fetchColumn())$pdo->prepare('UPDATE homestay_images SET is_cover=1 WHERE image_id=?')->execute([$nextCover]);}
+            $pdo->commit();$path=(string)$relative;if(str_starts_with($path,'uploads/homestays/'.$id.'/')){$file=__DIR__.'/'.str_replace(['/','\\'],DIRECTORY_SEPARATOR,$path);if(is_file($file))@unlink($file);}
+            flash('Property photo removed.');go('?page=homestay-form&id='.$id.'#description-editor');
         }
         if($action==='add_facility'){
             $id=(int)($_POST['homestay_id']??0);$label=trim((string)($_POST['new_facility']??''));
@@ -150,7 +180,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $id=(int)($_POST['homestay_id']??0);$isInline=($_POST['ai_return_page']??'')==='homestay-form';$home=null;
             if($id>0){$q=$pdo->prepare('SELECT name,city,state,bedrooms,bathrooms,capacity FROM homestays WHERE homestay_id=?');$q->execute([$id]);$home=$q->fetch()?:null;}
             elseif($isInline){$home=['name'=>trim($_POST['name']??''),'city'=>trim($_POST['city']??'')==='__other'?trim($_POST['city_other']??''):trim($_POST['city']??''),'state'=>trim($_POST['state']??'')==='__other'?trim($_POST['state_other']??''):trim($_POST['state']??''),'bedrooms'=>trim((string)($_POST['bedrooms']??'')),'bathrooms'=>trim((string)($_POST['bathrooms']??'')),'capacity'=>trim((string)($_POST['capacity']??''))];}
-            $facilitiesText=trim((string)($_POST['facilities']??''));$notes=trim((string)($_POST['extra_notes']??''));$tone=(string)($_POST['tone']??'Friendly');$photos=$_FILES['photos']??[];
+            $facilitiesText=trim((string)($_POST['facilities']??''));$notes=trim((string)($_POST['extra_notes']??''));$tone=(string)($_POST['tone']??'Friendly');$photos=$_FILES['photos']??[];$savedPhotoCopies=[];
             if($isInline){
                 $home=['name'=>trim($_POST['name']??''),'city'=>trim($_POST['city']??'')==='__other'?trim($_POST['city_other']??''):trim($_POST['city']??''),'state'=>trim($_POST['state']??'')==='__other'?trim($_POST['state_other']??''):trim($_POST['state']??''),'bedrooms'=>trim((string)($_POST['bedrooms']??'')),'bathrooms'=>trim((string)($_POST['bathrooms']??'')),'capacity'=>trim((string)($_POST['capacity']??''))];
                 $tagIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['tags']??[])))));
@@ -159,10 +189,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 try{$stagedPhotos=stage_homestay_ai_photos($photos,$id);}catch(Throwable $e){$_SESSION['ai_description_errors'][$id]='We could not keep the uploaded photos for this draft. Please choose the photos again; your saved homestay remains unchanged.';go('?page=homestay-form'.($id?'&id='.$id:'').'#description-editor');}
                 $uploadedNow=count(array_filter((array)($photos['error']??[]),static fn($error)=>(int)$error===UPLOAD_ERR_OK))>0;
                 if(!$uploadedNow&&$stagedPhotos){$photos=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];foreach($stagedPhotos as $photo){$photos['name'][]=$photo['name'];$photos['tmp_name'][]=$photo['tmp'];$photos['error'][]=UPLOAD_ERR_OK;$photos['size'][]=filesize($photo['tmp'])?:0;}}
+                elseif(!$uploadedNow&&$id){try{$photos=saved_homestay_ai_photos($pdo,$id);$savedPhotoCopies=$photos['tmp_name'];}catch(Throwable $e){$photos=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];}}
             }
             if(!$home){$_SESSION['ai_description_errors'][$id]='Homestay details could not be loaded. Your form values and staged photos are kept; reload the form and retry.';go($isInline?'?page=homestay-form'.($id?'&id='.$id:'').'#description-editor':'?page=ai-description&id='.$id.'#description-editor');}
             try{$draft=generate_homestay_description($home,$photos,$facilitiesText,$notes,$tone);$_SESSION['ai_description_drafts'][$id]=$draft;unset($_SESSION['ai_description_errors'][$id]);flash('AI suggestions generated. Review and edit the description and suggested facts before saving.');}
             catch(Throwable $e){error_log('[StayEase AI description] '.$e->getMessage());$_SESSION['ai_description_errors'][$id]=$e->getMessage().' Your form values and staged photos are kept. The saved homestay remains unchanged.';}
+            foreach($savedPhotoCopies as $temporaryPhoto)if(is_file($temporaryPhoto))@unlink($temporaryPhoto);
             go($isInline?'?page=homestay-form'.($id?'&id='.$id:'').'#description-editor':'?page=ai-description&id='.$id.'#description-editor');
         }
         if ($action==='save_description') {$id=(int)($_POST['homestay_id']??0);$description=trim($_POST['description']??'');$descriptionLength=function_exists('mb_strlen')?mb_strlen($description):strlen($description);if(!$id||$description===''||$descriptionLength>5000){flash('Description must not be empty and cannot exceed 5,000 characters.','error');go('?page=ai-description&id='.$id.'#description-editor');}$q=$pdo->prepare('UPDATE homestays SET description=? WHERE homestay_id=?');$q->execute([$description,$id]);unset($_SESSION['ai_description_drafts'][$id],$_SESSION['ai_description_errors'][$id]);flash('Homestay description saved.');go('?page=ai-description&id='.$id);}
