@@ -246,6 +246,28 @@ CREATE TABLE payment_refund_log (
   CONSTRAINT chk_refund_log_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- One request per cancelled booking; Approved is not Refunded until payout is recorded.
+CREATE TABLE booking_refund_requests (
+  refund_request_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  booking_id INT UNSIGNED NOT NULL,
+  cancellation_reason VARCHAR(255) NOT NULL,
+  requested_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  status ENUM('Pending Approval','Approved','Rejected','Refunded','No Refund Due') NOT NULL DEFAULT 'Pending Approval',
+  decision_reason VARCHAR(255) NULL,
+  requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_by INT UNSIGNED NULL,
+  decided_at DATETIME NULL,
+  processed_by INT UNSIGNED NULL,
+  processed_at DATETIME NULL,
+  PRIMARY KEY (refund_request_id),
+  UNIQUE KEY uq_refund_request_booking (booking_id),
+  KEY idx_refund_request_status (status),
+  CONSTRAINT fk_refund_request_booking FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE,
+  CONSTRAINT fk_refund_request_decider FOREIGN KEY (decided_by) REFERENCES users (user_id),
+  CONSTRAINT fk_refund_request_processor FOREIGN KEY (processed_by) REFERENCES users (user_id),
+  CONSTRAINT chk_refund_request_amount CHECK (requested_amount >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 -- 6. reviews                                      (Member C - Review)
 --    One review per booking (UNIQUE booking_id). Guest and homestay are
