@@ -85,6 +85,7 @@ CREATE TABLE homestay_images (
 CREATE TABLE tags (
   tag_id    INT UNSIGNED NOT NULL AUTO_INCREMENT,
   tag_name  VARCHAR(30)  NOT NULL,
+  is_custom TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (tag_id),
   UNIQUE KEY uq_tags_name (tag_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -435,14 +436,6 @@ INSERT INTO tags (tag_id, tag_name) VALUES
 (15, 'laundry'),
 (16, 'balcony'),
 (17, 'sky_pool');
-
--- Common property amenities available in the staff homestay editor.
-INSERT IGNORE INTO tags (tag_name) VALUES
-('air_conditioning'), ('heating'), ('workspace'), ('tv'), ('refrigerator'),
-('microwave'), ('washer'), ('dryer'), ('hot_water'), ('hair_dryer'), ('iron'),
-('self_checkin'), ('keypad'), ('bbq_grill'), ('garden'), ('beach_access'),
-('high_chair'), ('crib'), ('smoke_alarm'), ('first_aid_kit'),
-('fire_extinguisher'), ('elevator'), ('ev_charger'), ('hot_tub');
 
 INSERT INTO homestay_tags (homestay_id, tag_id) VALUES
 (1, 3), (1, 4), (1, 8), (1, 9), (1, 11), (1, 12), (1, 13), (1, 14),

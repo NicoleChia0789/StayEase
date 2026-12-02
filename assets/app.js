@@ -1,5 +1,22 @@
 // 小型网页互动，例如菜单、日历和提示。 / Small browser interactions such as menus and notices.
 document.addEventListener('DOMContentLoaded',()=>{
+  // Authentication forms can reveal passwords on request.
+  document.querySelectorAll('[data-password-toggle]').forEach(input=>{
+    const wrap=document.createElement('span');wrap.className='password-input-wrap';input.parentNode.insertBefore(wrap,input);wrap.append(input);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='password-visibility-toggle';toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';toggle.setAttribute('aria-label','Show password');toggle.setAttribute('aria-pressed','false');wrap.append(toggle);
+    toggle.addEventListener('click',()=>{const visible=input.type==='password';input.type=visible?'text':'password';toggle.setAttribute('aria-label',visible?'Hide password':'Show password');toggle.setAttribute('aria-pressed',visible?'true':'false');});
+  });
+  document.querySelectorAll('form').forEach(form=>{
+    const action=form.querySelector('[name="action"]')?.value;
+    if(['toggle_customer_status','set_homestay_status','save_homestay','set_promotion_status','set_pricing_rule_status'].includes(action))form.addEventListener('submit',event=>{
+      const target=form.querySelector('[name="status"]')?.value;
+      const current=form.dataset.currentStatus||'';
+      const isDeactivation=target==='Inactive'&&(action==='toggle_customer_status'||action==='set_promotion_status'||action==='set_pricing_rule_status'||current!=='Inactive');
+      if(isDeactivation&&!window.confirm('Deactivate this item? It will no longer be available for normal use.'))event.preventDefault();
+    });
+  });
+  document.querySelectorAll('[data-remove-saved-photo]').forEach(input=>input.addEventListener('change',()=>input.closest('figure')?.classList.toggle('marked-for-removal',input.checked)));
+  document.querySelectorAll('[data-staged-photo-index]').forEach(button=>button.addEventListener('click',()=>{const field=button.form?.querySelector('[data-staged-photo-remove-index]');if(field)field.value=button.dataset.stagedPhotoIndex||'';}));
   document.querySelectorAll('form').forEach(form=>{
     if(!form.querySelector('[required]'))return;
     form.noValidate=true;
@@ -9,6 +26,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       control.parentElement?.querySelector(':scope > [data-validation-message]')?.remove();
     };
     form.addEventListener('submit',event=>{
+      if(form.id==='ai-photo-form'||['generate_ai_description','add_facility','remove_staged_photo'].includes(event.submitter?.value))return;
       const controls=Array.from(form.querySelectorAll('input,select,textarea')).filter(control=>!control.disabled&&control.type!=='hidden');
       const invalid=controls.filter(control=>!control.checkValidity());
       controls.forEach(control=>clearValidation(control));
@@ -216,11 +234,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     photoInput.addEventListener('change',render);
     if(dropzone){['dragenter','dragover'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.add('is-dragging');}));['dragleave','drop'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.remove('is-dragging');}));dropzone.addEventListener('drop',event=>setFiles(Array.from(event.dataTransfer?.files||[])));}
     form?.addEventListener('submit',event=>{
-      const submitter=event.submitter;const generating=submitter?.value==='generate_ai_description'||form.id==='ai-photo-form';render(generating);
+      const submitter=event.submitter;const generating=submitter?.value==='generate_ai_description'||form.id==='ai-photo-form';const addingFacility=submitter?.value==='add_facility';const removingStagedPhoto=submitter?.value==='remove_staged_photo';render(generating);
       if(form.hasAttribute('data-homestay-editor')){const actionField=form.querySelector('input[type="hidden"][name="action"]');if(actionField)actionField.value=submitter?.value||'save_homestay';}
+      if(addingFacility||removingStagedPhoto)return;
       if(generating&&!photoInput.checkValidity()){event.preventDefault();photoInput.reportValidity();return;}
-      if(generating){if(submitter){submitter.disabled=true;submitter.textContent='Generating description and suggestions…';}return;}
       const descriptionField=form.querySelector('[name="description"]');if(generating&&descriptionField)descriptionField.required=false;
+      if(generating){if(submitter){submitter.disabled=true;submitter.textContent='Generating description and suggestions…';}return;}
       if(!form.checkValidity()){event.preventDefault();form.reportValidity();if(descriptionField)descriptionField.required=true;return;}
       if(generating&&submitter){submitter.disabled=true;submitter.textContent='Generating draft…';}
     });
