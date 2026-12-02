@@ -500,3 +500,6 @@ body{background:var(--main-background);color:var(--text-primary);}
 .cancellation-requests-panel{margin-bottom:22px}.cancellation-decision-form{min-width:230px}.cancellation-decision-form .mock-field{margin:0 0 8px}.cancellation-decision-form .panel-actions{display:flex;gap:8px}.cancellation-decision-form .mock-button{flex:1;min-width:75px;}
 .booking-card-status.cancellation-request-pending{background:#fff0cf;color:#7b4e13;border-color:#d5a44b;}
 @media(max-width:700px){.payment-method-options{grid-template-columns:1fr}.payment-method-fields .mock-form-grid{grid-template-columns:1fr}.payment-method-fields .payment-card-number{grid-column:auto}.payment-full-summary{padding:14px}.cancellation-decision-form{min-width:180px}}
+
+.booking-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.booking-row-actions form{margin:0}.offline-payment-form{margin-top:22px;padding:20px;background:var(--secondary-bg);border-color:#d7c7a8}.offline-payment-form>p{font-size:14px;line-height:1.55;color:var(--text-secondary);margin:0 0 16px}.staff-cancel-booking-form{margin-top:16px}
+@media(max-width:700px){.booking-row-actions{align-items:stretch;flex-direction:column}.booking-row-actions .mock-button{width:100%}.offline-payment-form{padding:16px}}

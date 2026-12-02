@@ -204,7 +204,7 @@ CREATE TABLE blocked_dates (
 
 -- ---------------------------------------------------------------------
 -- 5. payments                                     (Member C - Payment)
---    Payments are SIMULATED. Never store card numbers.
+--    Customer checkout is simulated; staff may record manually verified bank transfer or e-wallet / QR payments. Never store card numbers.
 -- ---------------------------------------------------------------------
 CREATE TABLE payments (
   payment_id      INT UNSIGNED  NOT NULL AUTO_INCREMENT,
@@ -212,7 +212,7 @@ CREATE TABLE payments (
   verified_by     INT UNSIGNED  NULL,             -- staff audit user for refunds; retained for historical compatibility
   amount          DECIMAL(10,2) NOT NULL,
   payment_type    ENUM('Deposit','Full','Balance') NOT NULL,
-  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash') NOT NULL,
+  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer') NOT NULL,
   reference_no    VARCHAR(50)   NULL,
   proof_path      VARCHAR(255)  NULL,             -- uploaded transfer slip (path only)
   status          ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending', -- legacy Rejected retained for compatibility
