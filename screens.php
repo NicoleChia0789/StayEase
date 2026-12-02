@@ -25,7 +25,7 @@ $mockScreens = [
     'Payment Management' => [
         ['My payment records','payments-customer','Customer'], ['Payment details','payment-detail','Customer / Staff'],
         ['Payment records','payments-admin','Staff'], ['Refund / void payment','refund-payment','Staff'],
-        ['E-Invoice preview','invoice','Unique feature'],
+        ['Payment receipts','receipts-customer','Customer'],
     ],
     'Ratings & Reviews Management' => [
         ['Homestay reviews','reviews-public','Customer'], ['My reviews','reviews-customer','Customer'],

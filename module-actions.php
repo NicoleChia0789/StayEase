@@ -202,8 +202,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         if ($action==='decide_cancel_request') {
             $id=(int)($_POST['booking_id']??0);$decision=(string)($_POST['decision']??'');$decisionReason=trim((string)($_POST['decision_reason']??''));
             if(!in_array($decision,['Approved','Rejected'],true)||$decisionReason===''||strlen($decisionReason)>255){flash('Choose approve or reject and enter a short decision reason.','error');go('?page=booking-history');}
-            $pdo->beginTransaction();$q=$pdo->prepare("SELECT b.status,b.cancel_request_status,b.check_in,(SELECT COUNT(*) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded','Refunded')) paid_count FROM bookings b WHERE b.booking_id=? FOR UPDATE");$q->execute([$id]);$request=$q->fetch();
-            if(!$request||$request['cancel_request_status']!=='Pending'||!in_array($request['status'],['Pending','Confirmed'],true)||($decision==='Approved'&&($request['check_in']<=date('Y-m-d')||(int)$request['paid_count']>0))){$pdo->rollBack();flash('This request cannot be approved. Check that it is pending, unpaid, and before check-in.','error');go('?page=booking-history');}
+            $pdo->beginTransaction();$q=$pdo->prepare('SELECT status,cancel_request_status,check_in FROM bookings WHERE booking_id=? FOR UPDATE');$q->execute([$id]);$request=$q->fetch();
+            if(!$request||$request['cancel_request_status']!=='Pending'||!in_array($request['status'],['Pending','Confirmed'],true)||($decision==='Approved'&&$request['check_in']<=date('Y-m-d'))){$pdo->rollBack();flash('This request can only be approved before check-in.','error');go('?page=booking-history');}
             if($decision==='Approved'){$q=$pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status='Approved',cancel_decision_reason=?,cancel_decided_at=NOW(),cancelled_at=NOW() WHERE booking_id=?");$q->execute([$decisionReason,$id]);$message='Cancellation approved. The booking is now cancelled.';}
             else{$q=$pdo->prepare("UPDATE bookings SET cancel_request_status='Rejected',cancel_decision_reason=?,cancel_decided_at=NOW() WHERE booking_id=?");$q->execute([$decisionReason,$id]);$message='Cancellation request rejected. The booking remains active.';}
             $pdo->commit();flash($message);go('?page=booking-detail&id='.$id);
@@ -214,10 +214,10 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $reason=$reasonOption==='Other'?'Other: '.$reasonOther:$reasonOption;if(strlen($reason)>255){flash('Keep the cancellation reason under 255 characters.','error');go('?page=my-booking&id='.$id);}
             $q=$pdo->prepare("SELECT b.status,b.cancel_request_status,b.check_in,COALESCE(SUM(CASE WHEN p.status IN ('Paid','Partially Refunded') THEN p.amount-p.refund_amount ELSE 0 END),0) remaining_paid,COALESCE(SUM(CASE WHEN p.status IN ('Paid','Partially Refunded','Refunded') THEN 1 ELSE 0 END),0) completed_payment_count FROM bookings b LEFT JOIN payments p ON p.booking_id=b.booking_id WHERE b.booking_id=? AND b.user_id=? GROUP BY b.booking_id");
             $q->execute([$id,current_user()['user_id']]);$booking=$q->fetch();
-            if(!$booking||!in_array($booking['status'],['Pending','Confirmed'],true)||$booking['check_in']<=date('Y-m-d')||(int)$booking['completed_payment_count']>0){flash('Only future unpaid bookings can request cancellation online. Contact staff about a paid booking refund.','error');go('?page=my-booking&id='.$id);}
+            if(!$booking||!in_array($booking['status'],['Pending','Confirmed'],true)||$booking['check_in']<=date('Y-m-d')){flash('Only upcoming bookings can request cancellation online.','error');go('?page=my-booking&id='.$id);}
             if($booking['cancel_request_status']==='Pending'){flash('Your cancellation request is already awaiting staff review.','error');go('?page=my-booking&id='.$id);}
             $q=$pdo->prepare("UPDATE bookings SET cancel_request_status='Pending',cancel_requested_at=NOW(),cancel_reason=?,cancel_decision_reason=NULL,cancel_decided_at=NULL WHERE booking_id=? AND user_id=? AND status IN ('Pending','Confirmed')");$q->execute([$reason,$id,current_user()['user_id']]);
-            flash('Cancellation request sent to staff for review. Your booking remains active until staff decides.');go('?page=my-booking&id='.$id);
+            flash('Cancellation request sent to staff. Your booking remains active until staff decides; any payment refund is reviewed separately.');go('?page=my-booking&id='.$id);
         }
         if ($action==='create_block' || $action==='update_block') {
             $blockId=(int)($_POST['block_id']??0);$home=(int)($_POST['homestay_id']??0);$start=$_POST['start_date']??'';$end=$_POST['end_date']??'';$reason=$_POST['reason']??'Other';$note=trim($_POST['note']??'');
@@ -235,7 +235,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         }
         if ($action==='remove_block') {$id=(int)($_POST['block_id']??0);$q=$pdo->prepare("UPDATE blocked_dates SET status='Removed' WHERE block_id=?");$q->execute([$id]);flash('Blocked dates removed.');go('?page=availability-calendar');}
         if ($action==='submit_payment') {
-            $booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference=trim($_POST['reference_no']??'');$methods=['Credit/Debit Card','Online Banking','E-Wallet'];
+            $booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference='TEST-'.date('Ymd').'-'.$booking.'-'.strtoupper(bin2hex(random_bytes(3)));$methods=['Credit/Debit Card','Online Banking','E-Wallet'];
             $paymentReturn='?page=payments-customer&booking_id='.$booking.'#payment-booking-'.$booking;
             $pdo->beginTransaction();$q=$pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?) FOR UPDATE');$q->execute([$booking,current_user()['user_id'],current_user()['role']==='Staff']);$row=$q->fetch();
             if(!$row||!in_array($method,$methods,true)||$row['status']==='Cancelled'){$pdo->rollBack();flash('Choose a valid booking and payment method.','error');go($paymentReturn);}
