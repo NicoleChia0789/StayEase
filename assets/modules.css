@@ -543,6 +543,23 @@ body{background:var(--main-background);color:var(--text-primary);}
 .payment-method-fields[hidden]{display:none}.payment-method-fields .mock-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.payment-method-fields .payment-card-number{grid-column:1/-1;}.payment-demo-note{margin:10px 0 0;font-size:13px;}
 .cancellation-requests-panel{margin-bottom:22px}.cancellation-decision-form{min-width:230px}.cancellation-decision-form .mock-field{margin:0 0 8px}.cancellation-decision-form .panel-actions{display:flex;gap:8px}.cancellation-decision-form .mock-button{flex:1;min-width:75px;}
 .booking-card-status.cancellation-request-pending{background:#fff0cf;color:#7b4e13;border-color:#d5a44b;}
+.booking-card-status.in-progress{background:#dcebe0;color:#245b38;border-color:#a9c5aa;}
+.booking-card-status.payment-overdue{background:#fff0cf;color:#7b4e13;border-color:#d5a44b;}
+.calendar-legend{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 4px;}
+.calendar-legend span{display:grid;grid-template-columns:16px auto;grid-template-rows:auto auto;column-gap:9px;align-items:center;min-width:145px;padding:10px 13px;border:1px solid var(--line,#d7d0c2);border-radius:9px;background:var(--surface-card,#fffdf8);white-space:normal;color:var(--text-primary,#1e2923);}
+.calendar-legend i{grid-row:1 / span 2;width:15px;height:15px;border:1px solid transparent;border-radius:4px;}
+.calendar-legend span b{font-size:14px;line-height:1.25;}
+.calendar-legend span small{font-size:12px;line-height:1.25;color:var(--text-secondary,#63665e);}
+.calendar-legend i.booked-day{background:#3f7d4e!important;border-color:#2e633c!important;}
+.calendar-legend i.blocked-day{background:#b3472f!important;border-color:#913923!important;}
+.calendar-legend i.free-day{background:#fffdf8!important;border-color:#9b9b8b!important;}
+.booking-detail-property-photo{display:block;width:100%;max-height:300px;aspect-ratio:16/8;object-fit:cover;margin:12px 0 20px;border:1px solid var(--line,#d7d0c2);border-radius:12px;background:var(--secondary-bg,#efece1);}
+.payment-demo-callout{display:flex;gap:12px;align-items:flex-start;margin:16px 0;padding:14px 16px;border:1px solid #a9c5aa;border-radius:10px;background:#eaf2e8;color:#244a31;line-height:1.5;}
+.payment-demo-callout strong{display:block;margin-bottom:3px;}
+.payment-demo-callout p{margin:0;font-size:14px;}
+.payment-demo-callout .demo-check{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#3f7d4e;color:#fff;font-weight:700;}
+.payment-method-demo{margin:14px 0 0;padding:14px;border:1px dashed var(--line,#d7d0c2);border-radius:9px;background:var(--main-background,#f7f4eb);color:var(--text-secondary,#63665e);line-height:1.5;}
+.payment-submit>.payment-demo-callout{margin-top:10px;}
 @media(max-width:700px){.payment-method-options{grid-template-columns:1fr}.payment-method-fields .mock-form-grid{grid-template-columns:1fr}.payment-method-fields .payment-card-number{grid-column:auto}.payment-full-summary{padding:14px}.cancellation-decision-form{min-width:180px}}
 
 .booking-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.booking-row-actions form{margin:0}.offline-payment-form{margin-top:22px;padding:20px;background:var(--secondary-bg);border-color:#d7c7a8}.offline-payment-form>p{font-size:14px;line-height:1.55;color:var(--text-secondary);margin:0 0 16px}.staff-cancel-booking-form{margin-top:16px}
