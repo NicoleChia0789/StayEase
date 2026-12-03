@@ -1,4 +1,5 @@
--- StayEase current schema reference for ERD and data dictionary
+-- StayEase 当前数据库结构参考，供 ERD 和 data dictionary 使用。
+-- Current StayEase schema reference for the ERD and data dictionary.
 -- Current table structure from the app schema, including travel_preference,
 -- booking_drafts, special_requests and supported payment methods.
 -- Structure only: no customer, booking, payment or review seed rows are included.

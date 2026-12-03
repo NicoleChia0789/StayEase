@@ -1,4 +1,5 @@
--- One-time upgrade for the current XAMPP database.
+-- 当前 XAMPP 数据库的一次性图片与房源资料更新。
+-- One-time photo and listing update for the current XAMPP database.
 -- Refreshes media for retained verified listings. Existing bookings and drafts
 -- are untouched; retired homestay IDs 14 and 16 are intentionally not recreated.
 START TRANSACTION;

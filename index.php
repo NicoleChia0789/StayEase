@@ -3,17 +3,47 @@
 declare(strict_types=1);
 session_start();
 
-function app_setting(string $key, string $default=''): string {
-    static $fileValues=null;
-    $value=getenv($key);
-    if($value!==false && $value!=='') return (string)$value;
-    if($fileValues===null){$fileValues=[];$envFile=__DIR__.'/.env';if(is_readable($envFile)){foreach(file($envFile,FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES)?:[] as $line){$line=trim($line);if($line===''||str_starts_with($line,'#')||str_starts_with($line,';')||str_starts_with($line,'//')||!str_contains($line,'='))continue;[$name,$setting]=explode('=',$line,2);$name=trim($name);if(preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/',$name))$fileValues[$name]=trim(trim($setting)," \t\n\r\0\x0B\"'");}}}
-    $value=$fileValues[$key]??$default;
-    return is_string($value)?trim($value," \t\n\r\0\x0B\"'"):$default;
+// 读取系统设置，先看服务器环境变量，再看本机 .env。
+// Read settings from server variables first, then from the local .env file.
+function app_setting(string $key, string $default = ''): string
+{
+    static $fileValues = null;
+
+    $value = getenv($key);
+    if ($value !== false && $value !== '') {
+        return (string) $value;
+    }
+
+    // Load .env only once, then reuse the values for later settings.
+    if ($fileValues === null) {
+        $fileValues = [];
+        $envFile = __DIR__ . '/.env';
+
+        if (is_readable($envFile)) {
+            $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+            foreach ($lines as $line) {
+                $line = trim($line);
+                if ($line === '' || str_starts_with($line, '#') || str_starts_with($line, ';') || str_starts_with($line, '//') || !str_contains($line, '=')) {
+                    continue;
+                }
+
+                [$name, $setting] = explode('=', $line, 2);
+                $name = trim($name);
+                if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
+                    $fileValues[$name] = trim(trim($setting), " \t\n\r\0\x0B\"'");
+                }
+            }
+        }
+    }
+
+    $value = $fileValues[$key] ?? $default;
+    return is_string($value) ? trim($value, " \t\n\r\0\x0B\"'") : $default;
 }
 
 date_default_timezone_set(app_setting('STAYEASE_TIMEZONE','Asia/Kuala_Lumpur'));
 
+// 数据库连接与旧数据库兼容处理。
+// Database connection and small compatibility updates for older databases.
 function db(): ?PDO {
     static $pdo = false;
     if ($pdo !== false) return $pdo;
@@ -51,30 +81,125 @@ function db(): ?PDO {
     } catch (Throwable $e) { $pdo = null; return null; }
 }
 
-function esc($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-function stay_state_label(string $state): string {
-    $state=trim(preg_replace('/\s+/', ' ', $state));
-    $key=strtolower($state);
-    $aliases=['kl'=>'Kuala Lumpur','kuala lumpur'=>'Kuala Lumpur','wilayah persekutuan kuala lumpur'=>'Kuala Lumpur','selangor'=>'Selangor','negeri melaka'=>'Melaka','melaka'=>'Melaka','malacca'=>'Melaka','pulau pinang'=>'Penang','penang'=>'Penang','pulau pinang (penang)'=>'Penang','negeri sembilan'=>'Negeri Sembilan','pahang'=>'Pahang','kedah'=>'Kedah','johor'=>'Johor','perak'=>'Perak','terengganu'=>'Terengganu','kelantan'=>'Kelantan','perlis'=>'Perlis','sabah'=>'Sabah','sarawak'=>'Sarawak'];
-    if(str_contains($state,',')){$parts=array_map('trim',explode(',',$state));if(strtolower((string)end($parts))==='malaysia')array_pop($parts);$tail=strtolower((string)end($parts));if(isset($aliases[$tail]))return $aliases[$tail];$state=implode(', ',$parts);$key=strtolower($state);}
-    return $aliases[$key]??ucwords($state);
+// 共用的小工具：文字安全显示、登录状态、金额和地点格式。
+// Small shared helpers for safe text, login state, money and location labels.
+function esc($v): string
+{
+    return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 }
+// 统一州名，避免搜索筛选出现重复的拼法。
+// Normalize state labels so filters do not show duplicate spellings.
+function stay_state_label(string $state): string {
+    $state = trim(preg_replace('/\s+/', ' ', $state));
+    $key = strtolower($state);
+    $aliases = [
+        'kl' => 'Kuala Lumpur',
+        'kuala lumpur' => 'Kuala Lumpur',
+        'wilayah persekutuan kuala lumpur' => 'Kuala Lumpur',
+        'selangor' => 'Selangor',
+        'negeri melaka' => 'Melaka',
+        'melaka' => 'Melaka',
+        'malacca' => 'Melaka',
+        'pulau pinang' => 'Penang',
+        'penang' => 'Penang',
+        'pulau pinang (penang)' => 'Penang',
+        'negeri sembilan' => 'Negeri Sembilan',
+        'pahang' => 'Pahang',
+        'kedah' => 'Kedah',
+        'johor' => 'Johor',
+        'perak' => 'Perak',
+        'terengganu' => 'Terengganu',
+        'kelantan' => 'Kelantan',
+        'perlis' => 'Perlis',
+        'sabah' => 'Sabah',
+        'sarawak' => 'Sarawak',
+    ];
+
+    // Some old records store a city and state together, such as "OUG, KL".
+    // 旧房源有时会把城市和州写在一起，例如 "OUG, KL"。
+    if (str_contains($state, ',')) {
+        $parts = array_map('trim', explode(',', $state));
+        if (strtolower((string) end($parts)) === 'malaysia') {
+            array_pop($parts);
+        }
+
+        $lastPart = strtolower((string) end($parts));
+        if (isset($aliases[$lastPart])) {
+            return $aliases[$lastPart];
+        }
+
+        $state = implode(', ', $parts);
+        $key = strtolower($state);
+    }
+
+    return $aliases[$key] ?? ucwords($state);
+}
+// 根据房源地点资料返回标准州名。
+// Return one normalized state name for a homestay.
 function stay_state_for_home(array $home): string {
-    $state=stay_state_label((string)($home['state']??''));
-    $city=strtolower(trim((string)($home['city']??'')));
-    $address=strtolower((string)($home['address']??''));
-    $localityMap=['batu caves'=>'Selangor','petaling jaya'=>'Selangor','klang'=>'Selangor','shah alam'=>'Selangor','desa sri hartamas'=>'Kuala Lumpur','mont kiara'=>'Kuala Lumpur','oug'=>'Kuala Lumpur','paya rumput'=>'Melaka'];
-    if(isset($localityMap[$city]))return $localityMap[$city];
-    if($city==='bertam')return str_contains($address,'melaka')?'Melaka':'Penang';
-    if($city==='langkawi')return 'Kedah';
+    $state = stay_state_label((string) ($home['state'] ?? ''));
+    $city = strtolower(trim((string) ($home['city'] ?? '')));
+    $address = strtolower((string) ($home['address'] ?? ''));
+    $localityMap = [
+        'batu caves' => 'Selangor',
+        'petaling jaya' => 'Selangor',
+        'klang' => 'Selangor',
+        'shah alam' => 'Selangor',
+        'desa sri hartamas' => 'Kuala Lumpur',
+        'mont kiara' => 'Kuala Lumpur',
+        'oug' => 'Kuala Lumpur',
+        'paya rumput' => 'Melaka',
+    ];
+
+    if (isset($localityMap[$city])) {
+        return $localityMap[$city];
+    }
+
+    if ($city === 'bertam') {
+        return str_contains($address, 'melaka') ? 'Melaka' : 'Penang';
+    }
+
+    if ($city === 'langkawi') {
+        return 'Kedah';
+    }
+
     return $state;
 }
-function go(string $url): never { header('Location: '.$url); exit; }
-function flash(string $message, string $type='success'): void { $_SESSION['flash'] = [$message, $type]; }
-function current_user(): ?array { return $_SESSION['user'] ?? null; }
-function require_login(): void { if (!current_user()) { flash('Sign in to continue.', 'error'); go('?page=login'); } }
-function money($v): string { return 'RM '.number_format((float)$v, 0); }
-function money_precise($v): string { return 'RM '.number_format((float)$v, 2); }
+function go(string $url): never
+{
+    header('Location: ' . $url);
+    exit;
+}
+
+function flash(string $message, string $type = 'success'): void
+{
+    $_SESSION['flash'] = [$message, $type];
+}
+
+function current_user(): ?array
+{
+    return $_SESSION['user'] ?? null;
+}
+
+function require_login(): void
+{
+    if (!current_user()) {
+        flash('Sign in to continue.', 'error');
+        go('?page=login');
+    }
+}
+
+function money($v): string
+{
+    return 'RM ' . number_format((float) $v, 0);
+}
+
+function money_precise($v): string
+{
+    return 'RM ' . number_format((float) $v, 2);
+}
+// 规范顾客填写的马来西亚手机号码。
+// Check and standardize customer phone numbers.
 function normalize_malaysia_phone(string $phone): ?string {
     $value=trim($phone);
     if($value===''||preg_match('/[A-Za-z]/',$value))return null;
@@ -83,31 +208,103 @@ function normalize_malaysia_phone(string $phone): ?string {
     if(!preg_match('/^01\d{7,9}$/',$digits))return null;
     return '+60'.substr($digits,1);
 }
+// 注册时只接受带 +60 和连字符的指定格式。
+// Sign-up requires the displayed +60 mobile number format.
 function normalize_signup_phone(string $phone): ?string {
     // 注册只接受国际手机格式，例如 +6012-3456789。
     if(!preg_match('/^\+60\s?(1\d)\s?-\s?(\d{7,8})$/',trim($phone),$match))return null;
     return '+60'.$match[1].$match[2];
 }
+// 顾客取消预订时可以选择的原因。
+// Reasons a customer can select when cancelling a booking.
 function cancellation_reason_options(): array {
     return ['Wrong dates or times','Change of travel plans','Guest count changed','Found another homestay','Booking made by mistake','Other'];
 }
+// 计算住宿总价、价格规则折扣和优惠码折扣。
+// Calculate the stay total, pricing-rule discount and promo discount.
 function quote_stay(PDO $pdo, array $stay, string $checkin, string $checkout, string $promoCode=''): array {
-    $nights=(int)((strtotime($checkout)-strtotime($checkin))/86400);$roomTotal=0.0;$longDiscount=0.0;
-    if($nights<1)return ['nights'=>0,'room_total'=>0.0,'long_discount'=>0.0,'promo_discount'=>0.0,'total'=>0.0];
-    $q=$pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");$q->execute([(int)$stay['homestay_id']]);$rules=$q->fetchAll();
-    for($stamp=strtotime($checkin);$stamp<strtotime($checkout);$stamp=strtotime('+1 day',$stamp)){$date=date('Y-m-d',$stamp);$rate=(float)$stay['base_price'];foreach($rules as $rule){if($rule['rule_type']==='Seasonal'&&$rule['start_date']<=$date&&$rule['end_date']>=$date)$rate*=1+(float)$rule['adjust_percent']/100;if($rule['rule_type']==='Weekend'&&(int)date('N',$stamp)>=6)$rate*=1+(float)$rule['adjust_percent']/100;}$roomTotal+=$rate;}
-    foreach($rules as $rule)if($rule['rule_type']==='Long Stay'&&$nights>=(int)$rule['min_nights'])$longDiscount=max($longDiscount,$roomTotal*(float)$rule['adjust_percent']/-100);
-    $eligible=max(0,$roomTotal-$longDiscount);$promoDiscount=0.0;$code=strtoupper(trim($promoCode));
-    if($code!==''){$q=$pdo->prepare("SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>'Cancelled') used FROM promo_codes p WHERE p.code=? AND p.status='Active' AND p.valid_from<=CURDATE() AND p.valid_to>=CURDATE()");$q->execute([$code]);$promo=$q->fetch();if($promo&&(int)$promo['used']<(int)$promo['usage_limit']&&$nights>=(int)$promo['min_nights']&&$eligible>=(float)$promo['min_amount'])$promoDiscount=$promo['discount_type']==='Percent'?$eligible*(float)$promo['discount_value']/100:min($eligible,(float)$promo['discount_value']);}
-    return ['nights'=>$nights,'room_total'=>$roomTotal,'long_discount'=>$longDiscount,'promo_discount'=>$promoDiscount,'total'=>max(0,$eligible-$promoDiscount)];
+    $nights = (int) ((strtotime($checkout) - strtotime($checkin)) / 86400);
+    $roomTotal = 0.0;
+    $longDiscount = 0.0;
+
+    if ($nights < 1) {
+        return [
+            'nights' => 0,
+            'room_total' => 0.0,
+            'long_discount' => 0.0,
+            'promo_discount' => 0.0,
+            'total' => 0.0,
+        ];
+    }
+
+    $query = $pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
+    $query->execute([(int) $stay['homestay_id']]);
+    $rules = $query->fetchAll();
+
+    // Add each night's rate after applying any matching date or weekend rule.
+    // 按晚计算价格，并应用符合日期的季节或周末规则。
+    for ($stamp = strtotime($checkin); $stamp < strtotime($checkout); $stamp = strtotime('+1 day', $stamp)) {
+        $date = date('Y-m-d', $stamp);
+        $rate = (float) $stay['base_price'];
+
+        foreach ($rules as $rule) {
+            if ($rule['rule_type'] === 'Seasonal' && $rule['start_date'] <= $date && $rule['end_date'] >= $date) {
+                $rate *= 1 + (float) $rule['adjust_percent'] / 100;
+            }
+
+            if ($rule['rule_type'] === 'Weekend' && (int) date('N', $stamp) >= 6) {
+                $rate *= 1 + (float) $rule['adjust_percent'] / 100;
+            }
+        }
+
+        $roomTotal += $rate;
+    }
+
+    foreach ($rules as $rule) {
+        if ($rule['rule_type'] === 'Long Stay' && $nights >= (int) $rule['min_nights']) {
+            $longDiscount = max($longDiscount, $roomTotal * (float) $rule['adjust_percent'] / -100);
+        }
+    }
+
+    $eligibleTotal = max(0, $roomTotal - $longDiscount);
+    $promoDiscount = 0.0;
+    $code = strtoupper(trim($promoCode));
+
+    // A promo code only applies when it is active and all its conditions match.
+    // 优惠码必须有效，并且满足所有使用条件才会折扣。
+    if ($code !== '') {
+        $query = $pdo->prepare("SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>'Cancelled') used FROM promo_codes p WHERE p.code=? AND p.status='Active' AND p.valid_from<=CURDATE() AND p.valid_to>=CURDATE()");
+        $query->execute([$code]);
+        $promo = $query->fetch();
+
+        if ($promo && (int) $promo['used'] < (int) $promo['usage_limit'] && $nights >= (int) $promo['min_nights'] && $eligibleTotal >= (float) $promo['min_amount']) {
+            if ($promo['discount_type'] === 'Percent') {
+                $promoDiscount = $eligibleTotal * (float) $promo['discount_value'] / 100;
+            } else {
+                $promoDiscount = min($eligibleTotal, (float) $promo['discount_value']);
+            }
+        }
+    }
+
+    return [
+        'nights' => $nights,
+        'room_total' => $roomTotal,
+        'long_discount' => $longDiscount,
+        'promo_discount' => $promoDiscount,
+        'total' => max(0, $eligibleTotal - $promoDiscount),
+    ];
 }
 
+// 数据库暂时无法连接时使用的少量房源示例。
+// A small fallback list for public pages when the database is unavailable.
 $demo = [
  ['homestay_id'=>1,'name'=>'4Balance Homestay OUG','state'=>'Kuala Lumpur','city'=>'OUG','address'=>'6, Jalan Awan Selimpat, Taman Yarl, 58200 Kuala Lumpur','description'=>'A six-bedroom whole-house bungalow for group stays, with a full kitchen, free parking, Wi-Fi, family-friendly space and pet-friendly accommodation. The official listing highlights a BBQ pit, foosball and a gym corner.','bedrooms'=>6,'bathrooms'=>4,'capacity'=>22,'base_price'=>1288,'status'=>'Active','rating'=>'New','review_count'=>0,'image'=>'https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/0Cover.jpeg','tags'=>['Family friendly','Pet friendly','WiFi','Kitchen','BBQ','Free parking','Foosball','Gym'],'images'=>['https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/0Cover.jpeg','https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/1LivingRoom1/1.avif','https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/1LivingRoom1/2.avif','https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/1LivingRoom1/3.avif','https://4balancehomestay.com/wp-content/themes/4balancehomestay/assets/images/units/OUG/4B9/1LivingRoom1/4.webp']],
  ['homestay_id'=>2,'name'=>'Societe Suites Hartamas · One Bedroom','state'=>'Kuala Lumpur','city'=>'Desa Sri Hartamas','address'=>'Menara SCP Societe, 23, Jalan 19/70a, Desa Sri Hartamas, 50480 Kuala Lumpur','description'=>'A 60 m² serviced suite for two, with a separate bedroom and living area, king bed, kitchenette, microwave, washer and dryer, high-speed Wi-Fi and complimentary parking.','bedrooms'=>1,'bathrooms'=>1,'capacity'=>2,'base_price'=>220,'status'=>'Active','rating'=>'New','review_count'=>0,'image'=>'https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/photo_6213244572981640137_y-6-qm3ucbu5l6iktqpmu41rmyeqs31jqk5fdnrprp3iqc.jpg','tags'=>['City center','WiFi','Kitchen','Laundry'],'images'=>['https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/photo_6213244572981640137_y-6-qm3ucbu5l6iktqpmu41rmyeqs31jqk5fdnrprp3iqc.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/lobby-1-scaled-rqtro8glww4fcj8y5d3z7z1321yroivx44x195j4ic.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/photo_6185911791951920129_y-1-1-qm3uccrzs0jv5co9omge7g67dgwwy995psf78z24k4.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/dining-area-scaled-rqtqcfe4b8oeuiowb762wjc3djlp6q3e7iezjieyz8.jpeg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/8-rqtrni54lj4ebgb6f1qfa5o6f9khozzfoinftem5ck.jpeg']],
  ['homestay_id'=>3,'name'=>'The Ooak Suites · One Bedroom','state'=>'Kuala Lumpur','city'=>'Mont Kiara','address'=>'The Ooak @ Kiara 163, No. 5, Jalan Kiara 4, Mont Kiara, 50480 Kuala Lumpur','description'=>'A 76 m² one-bedroom suite for up to four guests, with a separate bedroom and living area, kitchenette, in-suite washer and dryer, high-speed Wi-Fi and complimentary parking. The residence also lists a rooftop sky pool.','bedrooms'=>1,'bathrooms'=>1,'capacity'=>4,'base_price'=>210,'status'=>'Active','rating'=>'New','review_count'=>0,'image'=>'https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/5c132953-0d9e-47c8-8e16-585099322b4eK163_OOAK_Facade-1-rqofqh3q0t6kiw26akytvmkh8jajsrm9s00aamp8r8.jpg','tags'=>['City center','WiFi','Kitchen','Laundry','Balcony','Sky pool'],'images'=>['https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/5c132953-0d9e-47c8-8e16-585099322b4eK163_OOAK_Facade-1-rqofqh3q0t6kiw26akytvmkh8jajsrm9s00aamp8r8.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/WhatsApp-Image-2023-10-02-at-10.18.00-1-qm3uc9yh7ig06isd538ihyvtlbatb5xypegqt56b2s.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/WhatsApp-Image-2024-09-28-at-19.15.42_3beea7a0-qvdydwbp5zz0e45j2vpr0hz4rlzq764i01gg41hris.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/WhatsApp-Image-2024-10-08-at-12.20.09_f2da8c43-qvdyfb2zf1wht23suhnlr560uf1jqtq070oo0zei6s.jpg','https://bamboohospitality.com.my/wp-content/uploads/elementor/thumbs/bedroom--rqttnsw89s3dbpaj8ssdkevjb77uqw06md2xolf0r8.jpeg']],
 ];
 
+// 读取当前可显示的房源及照片、设施和评分。
+// Load active homestays together with photos, facilities and ratings.
 function stays(): array {
     global $demo; $pdo=db(); if (!$pdo) return $demo;
     try {
@@ -116,7 +313,20 @@ function stays(): array {
         return $rows;
     } catch(Throwable $e) { return $demo; }
 }
-function find_stay(int $id): ?array { foreach(stays() as $s) if((int)$s['homestay_id']===$id) return $s; return null; }
+// 从当前房源清单中寻找指定编号的房源。
+// Find one homestay by its ID from the current listing data.
+function find_stay(int $id): ?array
+{
+    foreach (stays() as $stay) {
+        if ((int) $stay['homestay_id'] === $id) {
+            return $stay;
+        }
+    }
+
+    return null;
+}
+// 获取房源设施筛选选项，优先使用数据库中的设施标签。
+// Get facility filters, using saved database tags when available.
 function stay_facility_options(?PDO $pdo=null): array {
     $labels=['beachfront'=>'Beachfront','quiet'=>'Quiet stay','family_friendly'=>'Family friendly','pet_friendly'=>'Pet friendly','pool'=>'Swimming pool','city_center'=>'City center','nature'=>'Nature','wifi'=>'Wi-Fi','kitchen'=>'Kitchen','romantic'=>'Romantic stay','bbq'=>'BBQ facilities','free_parking'=>'Free parking','foosball'=>'Foosball','gym'=>'Gym','laundry'=>'Laundry','balcony'=>'Balcony','sky_pool'=>'Sky pool','air_conditioning'=>'Air conditioning','heating'=>'Heating','workspace'=>'Dedicated workspace','tv'=>'TV','refrigerator'=>'Refrigerator','microwave'=>'Microwave','washer'=>'Washer','dryer'=>'Dryer','hot_water'=>'Hot water','hair_dryer'=>'Hair dryer','iron'=>'Iron','self_checkin'=>'Self check-in','keypad'=>'Keypad entry','bbq_grill'=>'BBQ grill','garden'=>'Garden','beach_access'=>'Beach access','high_chair'=>'High chair','crib'=>'Baby crib','smoke_alarm'=>'Smoke alarm','first_aid_kit'=>'First-aid kit','fire_extinguisher'=>'Fire extinguisher','elevator'=>'Elevator','ev_charger'=>'EV charger','hot_tub'=>'Hot tub'];
     if(!$pdo)return $labels;
@@ -124,6 +334,8 @@ function stay_facility_options(?PDO $pdo=null): array {
     return $labels;
 }
 
+// 接收表单请求并交给对应的功能处理器。
+// Send submitted forms to the matching action handler.
 $pdo=db();
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     $action=$_POST['action'] ?? '';
@@ -202,6 +414,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if ($action==='delete_draft') { require_login(); if($pdo){$q=$pdo->prepare('DELETE FROM booking_drafts WHERE draft_id=? AND user_id=?');$q->execute([(int)$_POST['draft_id'],current_user()['user_id']]);} flash('Draft deleted.'); go('?page=bookings&tab=drafts'); }
 }
 
+// 页面路由、搜索条件和目前选中的房源。
+// Set the page route, search filters and the selected homestay.
 $page=$_GET['page']??'home'; $all=stays(); $flash=$_SESSION['flash']??null; unset($_SESSION['flash']);
 if($page==='receipt-pdf'){require_login();require __DIR__.'/receipt-pdf.php';}
 // 旧的退出链接只回首页；现在必须使用带确认提示的退出按钮。
@@ -232,8 +446,12 @@ if($page==='stay' && isset($_GET['draft']) && current_user() && $pdo){
     if($activeDraft && $activeDraft['promo_code'] && $pdo){$p=$pdo->prepare("SELECT promo_id FROM promo_codes WHERE code=? AND status='Active' AND valid_from<=CURDATE() AND valid_to>=CURDATE()");$p->execute([$activeDraft['promo_code']]);if(!$p->fetch())$resumeWarnings[]='This promotion has expired or is no longer active. The estimate uses today’s base price.';}
 }
 $drafts=[]; if($page==='bookings'&&current_user()&&$pdo){$q=$pdo->prepare('SELECT d.*,h.name,h.city,h.state,h.base_price,h.status homestay_status,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image FROM booking_drafts d JOIN homestays h ON h.homestay_id=d.homestay_id WHERE d.user_id=? ORDER BY d.updated_at DESC');$q->execute([current_user()['user_id']]);$drafts=$q->fetchAll();}
+// 每个页面默认返回到所属列表或流程上一步。
+// Choose a sensible parent page for each screen's back button.
 $backFallbacks=['stay'=>'?page=stays','booking-flow'=>'?page=stay&id='.(int)($_GET['homestay_id']??$_GET['id']??0),'bookings'=>'?','profile'=>'?','customer-detail'=>'?page=customers','customer-form'=>'?page=customers','homestay-form'=>'?page=homestays-admin','homestay-status'=>'?page=homestays-admin','ai-description'=>'?page=homestays-admin','blocked-date-form'=>'?page=availability-calendar','availability-calendar'=>'?page=booking-history','booking-detail'=>'?page=booking-history','my-booking'=>'?page=bookings','promotion-form'=>'?page=promotions','pricing-rule-form'=>'?page=pricing-rules','refund-payment'=>'?page=payments-admin','payment-detail'=>current_user()&&current_user()['role']==='Staff'?'?page=payments-admin':'?page=payments-customer','receipt'=>'?page=receipts-customer','invoice'=>'?page=receipts-customer','review-form'=>'?page=reviews-customer'];$backFallback=$backFallbacks[$page]??'?';
 if($page==='admin'&&current_user()&&current_user()['role']==='Staff')go('?page=customers');
+// 员工侧栏页面共用员工工作区布局。
+// Staff routes share the staff workspace layout and navigation.
 $staffWorkspacePages=['booking-flow','booking-history','booking-detail','homestays-admin','homestay-form','homestay-status','ai-description','availability-calendar','blocked-date-form','customers','customer-detail','customer-form','promotions','promotion-form','pricing-rules','pricing-rule-form','payments-admin','refund-payment','reviews-admin'];
 $isStaffWorkspace=current_user()&&current_user()['role']==='Staff'&&in_array($page,$staffWorkspacePages,true);
 $staffTitle=match($page){'profile'=>'Profile','booking-history','booking-detail'=>'Bookings & availabilities','homestays-admin','homestay-form','homestay-status','ai-description'=>'Homestays','availability-calendar','blocked-date-form'=>'Availability','customers','customer-detail','customer-form'=>'Customer management','promotions','promotion-form'=>'Discounts & promotions','pricing-rules','pricing-rule-form'=>'Pricing rules','payments-admin','refund-payment'=>'Payments','reviews-admin'=>'Reviews',default=>'Workspace'};

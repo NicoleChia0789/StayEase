@@ -1,6 +1,11 @@
 // 小型网页互动，例如菜单、日历和提示。 / Small browser interactions such as menus and notices.
 document.addEventListener('DOMContentLoaded',()=>{
-  // Authentication forms can reveal passwords on request.
+  /* 功能目录 / Feature map:
+   * - 密码显示、表单验证和停用确认 / Password visibility, validation and status confirmation
+   * - 导航、返回、取消预订与退款理由 / Navigation, back links, booking cancellation and refund reasons
+   * - 日历、价格预览、照片上传与房源资料联动 / Calendar, price preview, photo upload and listing details
+   */
+  // Authentication forms can reveal passwords on request. / 登录表单可切换密码显示。
   document.querySelectorAll('[data-password-toggle]').forEach(input=>{
     const wrap=document.createElement('span');wrap.className='password-input-wrap';input.parentNode.insertBefore(wrap,input);wrap.append(input);
     const toggle=document.createElement('button');toggle.type='button';toggle.className='password-visibility-toggle';toggle.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';toggle.setAttribute('aria-label','Show password');toggle.setAttribute('aria-pressed','false');wrap.append(toggle);

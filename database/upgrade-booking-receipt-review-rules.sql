@@ -1,4 +1,5 @@
--- One-time migration for an existing StayEase database.
+-- 已建立数据库的一次性订单、收据及评价资料升级。
+-- One-time booking, receipt and review-data migration for an existing StayEase database.
 -- Fresh databases already receive these fields from stayease.sql.
 ALTER TABLE homestays
   ADD COLUMN check_in_time TIME NOT NULL DEFAULT '15:00:00',

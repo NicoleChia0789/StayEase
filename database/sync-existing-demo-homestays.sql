@@ -1,3 +1,4 @@
+-- 对已存在的 StayEase 演示数据库执行一次。
 -- Apply once to an existing StayEase demo database.
 -- Existing bookings and drafts are preserved: the original seeded listings are
 -- deactivated, and verified listings are inserted with IDs 13 and 15.

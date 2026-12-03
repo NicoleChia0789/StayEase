@@ -1,3 +1,5 @@
+-- 用真实房源示例替换八笔示范资料，并保留既有订单关联。
+-- Replace eight sample rows with real property examples while keeping booking links.
 -- Replaces the eight illustrative active rows with real property examples.
 -- Existing rows 17–24 are retained as inactive so historical bookings/drafts
 -- keep their original property names. New rows 25–32 use public property facts

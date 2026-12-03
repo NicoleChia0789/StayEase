@@ -1,5 +1,7 @@
 <?php
 // 表单送出后在这里检查资料并更新数据库。 / Validate submitted forms and save changes to MySQL.
+// 本档案按功能处理 POST 表单，不负责显示页面。
+// This file handles POST actions; it does not build the page layout.
 /** Normalize and validate optional homestay image uploads before changing a listing. */
 function homestay_photo_uploads(array $files): array {
     $photos=[];
@@ -88,6 +90,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
     if (in_array($action,$staffActions,true) && current_user()['role']!=='Staff') { http_response_code(403); exit('Staff access only.'); }
     if ($action==='save_review' && current_user()['role']!=='User') { http_response_code(403); exit('Customer access only.'); }
     if (!$pdo) {
+        // AI 草稿与图片处理：生成失败时保留已输入资料。
+        // AI drafts and photo handling: keep entered data if generation fails.
         if($action==='generate_ai_description'&&($_POST['ai_return_page']??'')==='homestay-form'){
             $inlineId=(int)($_POST['homestay_id']??0);$_SESSION['homestay_form_values'][$inlineId]=array_intersect_key($_POST,array_flip(['name','state','state_other','city','city_other','address','description','bedrooms','bathrooms','capacity','base_price','status','check_in_time','check_out_time','tags','extra_notes','tone']));
             $_SESSION['ai_description_errors'][$inlineId]='The database is unavailable, so Gemini cannot read the selected facilities right now. Your form details are kept; try again when the database is connected.';
@@ -128,6 +132,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $values=$_SESSION['homestay_form_values'][$id];$values['tags']=array_values(array_unique(array_merge(array_map('intval',(array)($values['tags']??[])),[$tagId])));$_SESSION['homestay_form_values'][$id]=$values;
             flash('Facility added and selected. It is now available in homestay filters.');go('?page=homestay-form'.($id?'&id='.$id:'').'#property-details');
         }
+        // 顾客账号：更新个人资料、密码或停用账号。
+        // Customer account actions: update profile, password or account status.
         if ($action==='save_profile') {
             $name=trim($_POST['full_name']??''); $email=strtolower(trim($_POST['email']??'')); $phone=normalize_malaysia_phone((string)($_POST['phone']??''));$preference=trim($_POST['travel_preference']??'');
             if (!$name || !filter_var($email,FILTER_VALIDATE_EMAIL) || !$phone || (function_exists('mb_strlen')?mb_strlen($preference):strlen($preference))>255) { flash('Enter a valid name, email, phone and travel preference.','error'); go('?page=profile'); }
@@ -146,6 +152,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             if(!$hash||!password_verify($password,$hash)){flash('Enter your current password to deactivate your account.','error');go('?page=profile#deactivate');}
             $q=$pdo->prepare("UPDATE users SET status='Inactive' WHERE user_id=? AND role='User'");$q->execute([current_user()['user_id']]);unset($_SESSION['user']);session_regenerate_id(true);flash('Your account is deactivated. Existing booking records are retained.');go('?page=login');
         }
+        // 房源管理：新增、编辑、停用与移除房源。
+        // Homestay management: add, edit, deactivate or remove a listing.
         if ($action==='save_homestay') {
             $id=(int)($_POST['homestay_id']??0); $name=trim($_POST['name']??'');$state=trim($_POST['state']??'');if($state==='__other')$state=trim($_POST['state_other']??'');$city=trim($_POST['city']??'');if($city==='__other')$city=trim($_POST['city_other']??'');$address=trim($_POST['address']??'');$description=trim($_POST['description']??'');
             $_SESSION['homestay_form_values'][$id]=array_intersect_key($_POST,array_flip(['name','state','state_other','city','city_other','address','description','bedrooms','bathrooms','capacity','base_price','status','check_in_time','check_out_time','tags','tone']));
@@ -198,6 +206,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             go($isInline?'?page=homestay-form'.($id?'&id='.$id:'').'#description-editor':'?page=ai-description&id='.$id.'#description-editor');
         }
         if ($action==='save_description') {$id=(int)($_POST['homestay_id']??0);$description=trim($_POST['description']??'');$descriptionLength=function_exists('mb_strlen')?mb_strlen($description):strlen($description);if(!$id||$description===''||$descriptionLength>5000){flash('Description must not be empty and cannot exceed 5,000 characters.','error');go('?page=ai-description&id='.$id.'#description-editor');}$q=$pdo->prepare('UPDATE homestays SET description=? WHERE homestay_id=?');$q->execute([$description,$id]);unset($_SESSION['ai_description_drafts'][$id],$_SESSION['ai_description_errors'][$id]);flash('Homestay description saved.');go('?page=ai-description&id='.$id);}
+        // 促销与价格规则：保存规则并切换使用状态。
+        // Promotions and pricing rules: save rules and change their status.
         if ($action==='save_promotion') {
             $id=(int)($_POST['promo_id']??0);$code=strtoupper(trim($_POST['code']??''));$desc=trim($_POST['description']??'');$type=$_POST['discount_type']??'Percent';$value=(float)($_POST['discount_value']??0);$minNights=max(1,(int)($_POST['min_nights']??1));$minAmount=max(0,(float)($_POST['min_amount']??0));$from=$_POST['valid_from']??'';$to=$_POST['valid_to']??'';$limit=(int)($_POST['usage_limit']??0);$status=$_POST['status']??'Active';
             if(!$code||!in_array($type,['Percent','Fixed'],true)||$value<=0||($type==='Percent'&&$value>100)||!$from||!$to||$to<$from||$limit<1||!in_array($status,['Active','Inactive'],true)){flash('Check the promotion code, discount, dates and usage limit.','error');go('?page=promotion-form'.($id?'&id='.$id:''));}
@@ -208,6 +218,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         if ($action==='set_promotion_status') {$id=(int)($_POST['promo_id']??0);$status=($_POST['status']??'')==='Inactive'?'Inactive':'Active';$q=$pdo->prepare('UPDATE promo_codes SET status=? WHERE promo_id=?');$q->execute([$status,$id]);flash('Promotion status updated.');go('?page=promotions');}
         if ($action==='save_pricing_rule') {$id=(int)($_POST['rule_id']??0);$home=(int)($_POST['homestay_id']??0);$name=trim($_POST['rule_name']??'');$type=$_POST['rule_type']??'';$start=$_POST['start_date']??'';$end=$_POST['end_date']??'';$nights=(int)($_POST['min_nights']??0);$adjust=(float)($_POST['adjust_percent']??0);$status=$_POST['status']??'Active';if(!$name||!in_array($type,['Seasonal','Weekend','Long Stay'],true)||$adjust < -100||$adjust>300||!in_array($status,['Active','Inactive'],true)||($type==='Seasonal'&&(!$start||!$end||$end<$start))||($type==='Long Stay'&&$nights<1)){flash('Check the pricing rule name, type and required dates or minimum nights.','error');go('?page=pricing-rules');}$start=$type==='Seasonal'?$start:null;$end=$type==='Seasonal'?$end:null;$nights=$type==='Long Stay'?$nights:null;$home=$home?:null;if($id){$q=$pdo->prepare('UPDATE pricing_rules SET homestay_id=?,rule_name=?,rule_type=?,start_date=?,end_date=?,min_nights=?,adjust_percent=?,status=? WHERE rule_id=?');$q->execute([$home,$name,$type,$start,$end,$nights,$adjust,$status,$id]);}else{$q=$pdo->prepare('INSERT INTO pricing_rules(homestay_id,rule_name,rule_type,start_date,end_date,min_nights,adjust_percent,status) VALUES(?,?,?,?,?,?,?,?)');$q->execute([$home,$name,$type,$start,$end,$nights,$adjust,$status]);}flash('Pricing rule saved.');go('?page=pricing-rules');}
         if ($action==='set_pricing_rule_status') {$id=(int)($_POST['rule_id']??0);$status=($_POST['status']??'')==='Inactive'?'Inactive':'Active';$q=$pdo->prepare('UPDATE pricing_rules SET status=? WHERE rule_id=?');$q->execute([$status,$id]);flash('Pricing rule status updated.');go('?page=pricing-rules');}
+        // 预订流程：创建预订、记录线下付款及变更订单状态。
+        // Booking flow: create bookings, record offline payments and update status.
         if ($action==='create_booking') {
             $home=(int)($_POST['homestay_id']??0);$in=$_POST['check_in']??'';$out=$_POST['check_out']??'';$guests=(int)($_POST['guests']??1);$source=current_user()['role']==='Staff'?($_POST['booking_source']??'Online'):'Online';
             if(!in_array($source,['Online','Walk-in','Phone'],true))$source='Online';
@@ -232,6 +244,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         }
         if ($action==='change_booking_status') {$id=(int)($_POST['booking_id']??0);$status=$_POST['status']??'';if(!in_array($status,['Pending','Confirmed','Checked-in','Checked-out'],true)){flash('Choose a valid booking status.','error');go('?page=booking-history');}if(in_array($status,['Confirmed','Checked-in','Checked-out'],true)){$q=$pdo->prepare("SELECT b.total_price,COALESCE((SELECT SUM(p.amount-p.refund_amount) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')),0) paid FROM bookings b WHERE b.booking_id=?");$q->execute([$id]);$check=$q->fetch();if(!$check||(float)$check['paid']+0.001<(float)$check['total_price']){flash('Record and verify the full customer payment before confirming or checking in this booking.','error');go('?page=booking-detail&id='.$id);}}$q=$pdo->prepare('UPDATE bookings SET status=?,cancelled_at=NULL WHERE booking_id=?');$q->execute([$status,$id]);flash('Booking status updated.');go('?page=booking-detail&id='.$id);}
         // 员工只记录已在系统外核实的付款，不会从 StayEase 转账。 / Staff records externally verified payments; StayEase does not transfer money.
+        // 顾客线下付款由员工记录；线上付款走顾客付款表单。
+        // Staff record offline payments; online payments use the customer payment form.
         if ($action==='record_offline_payment') {
             $id=(int)($_POST['booking_id']??0);$method=(string)($_POST['payment_method']??'');$allowedMethods=['Bank Transfer','E-Wallet'];
             if(!in_array($method,$allowedMethods,true)){flash('Choose Bank Transfer or E-Wallet / QR.','error');go('?page=booking-detail&id='.$id);}
@@ -243,6 +257,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q=$pdo->prepare("INSERT INTO payments(booking_id,verified_by,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,?,'Paid','Offline payment checked and recorded by staff.',NOW())");$q->execute([$id,current_user()['user_id'],$due,$type,$method,$reference]);
             $q=$pdo->prepare("UPDATE bookings SET status='Confirmed' WHERE booking_id=? AND status='Pending'");$q->execute([$id]);$pdo->commit();flash('Offline payment recorded and verified by staff. Booking confirmed; no payment was processed by StayEase.');go('?page=booking-detail&id='.$id);
         }
+        // 取消与退款：订单取消、申请审核和退款记录分开处理。
+        // Cancellation and refunds: booking cancellation and refund steps stay separate.
         if ($action==='staff_cancel_booking') {
             $id=(int)($_POST['booking_id']??0);$reason=trim((string)($_POST['cancel_reason']??'Cancelled by staff'));if($reason==='')$reason='Cancelled by staff';if(strlen($reason)>255)$reason=substr($reason,0,255);
             $pdo->beginTransaction();$q=$pdo->prepare("SELECT status,check_in,COALESCE((SELECT SUM(amount-refund_amount) FROM payments WHERE booking_id=bookings.booking_id AND status IN ('Paid','Partially Refunded')),0) paid FROM bookings WHERE booking_id=? FOR UPDATE");$q->execute([$id]);$booking=$q->fetch();
@@ -303,6 +319,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             if($left>0.001){$pdo->rollBack();flash('The successful payment balance is lower than the approved refund. No refund record was changed.','error');go('?page=payments-admin#refund-requests');}
             $pdo->prepare("UPDATE booking_refund_requests SET status='Refunded',processed_by=?,processed_at=NOW() WHERE refund_request_id=?")->execute([current_user()['user_id'],$requestId]);$pdo->commit();flash('Refund marked as processed. Original payment receipts remain available.');go('?page=payments-admin#refund-requests');
         }
+        // 可订日历：建立、编辑或移除员工封锁的日期。
+        // Availability calendar: add, edit or remove staff-blocked dates.
         if ($action==='create_block' || $action==='update_block') {
             $blockId=(int)($_POST['block_id']??0);$home=(int)($_POST['homestay_id']??0);$start=$_POST['start_date']??'';$end=$_POST['end_date']??'';$reason=$_POST['reason']??'Other';$note=trim($_POST['note']??'');
             if(($action==='update_block'&&!$blockId)||!$start||$start<date('Y-m-d')||!$end||$end<$start||!in_array($reason,['Maintenance','Company Use','Other'],true)){flash('Enter a valid future blocked date range and reason.','error');go('?page=blocked-date-form'.($blockId?'&id='.$blockId:''));}
@@ -318,6 +336,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $pdo->commit();flash($success);go('?page=availability-calendar&homestay_id='.$home);
         }
         if ($action==='remove_block') {$id=(int)($_POST['block_id']??0);$q=$pdo->prepare("UPDATE blocked_dates SET status='Removed' WHERE block_id=?");$q->execute([$id]);flash('Blocked dates removed.');go('?page=availability-calendar');}
+        // 顾客付款与评价：保存付款记录，完成入住后才可评价。
+        // Customer payment and reviews: record payment and allow reviews after checkout.
         if ($action==='submit_payment') {
             $booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference='TEST-'.date('Ymd').'-'.$booking.'-'.strtoupper(bin2hex(random_bytes(3)));$methods=['Credit/Debit Card','Online Banking','E-Wallet'];
             $paymentReturn='?page=payments-customer&booking_id='.$booking.'#payment-booking-'.$booking;
