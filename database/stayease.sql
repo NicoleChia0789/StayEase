@@ -306,6 +306,7 @@ CREATE TABLE reviews (
   replied_by   INT UNSIGNED NULL,
   rating       TINYINT UNSIGNED NOT NULL,
   comment      TEXT NULL,
+  is_demo      TINYINT(1) NOT NULL DEFAULT 0,       -- 1 = assignment sample, not a real guest review
   status       ENUM('Visible','Hidden') NOT NULL DEFAULT 'Visible',    -- Hidden = deleted by staff (moderation)
   hidden_reason VARCHAR(255) NULL,
   hidden_by    INT UNSIGNED NULL,
@@ -343,6 +344,7 @@ SELECT b.homestay_id,
 FROM reviews r
 JOIN bookings b ON b.booking_id = r.booking_id
 WHERE r.status = 'Visible'
+  AND r.is_demo = 0
 GROUP BY b.homestay_id;
 
 -- =====================================================================
@@ -526,4 +528,57 @@ INSERT INTO payments (booking_id, verified_by, amount, payment_type, payment_met
 (12, 1, 598.00, 'Full', 'Online Banking', 'FPX-0012', 'Paid', 0, NULL, '2026-09-12 08:55:00'),
 (12, 1, 30.00, 'Balance', 'Online Banking', NULL, 'Void', 0, 'Entered by mistake', NULL);
 
--- Reviews start empty. Customer-submitted feedback is added after an eligible completed stay.
+-- Assignment review fixtures: clearly marked demo stays, payments and reviews.
+-- They are not genuine guest feedback or real payments. This block keeps the shared
+-- assignment database populated while keeping demo ratings out of official averages.
+INSERT INTO bookings (booking_id, user_id, homestay_id, check_in, check_out, guests, room_total, total_price, special_requests, status, booking_source, created_at, updated_at) VALUES
+(13,3,1,'2025-09-02','2025-09-04',2,2576.00,2576.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-08-19 10:00:00','2025-08-19 10:00:00'),
+(14,4,2,'2025-09-05','2025-09-07',2,440.00,440.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-08-22 10:00:00','2025-08-22 10:00:00'),
+(15,5,3,'2025-09-08','2025-09-10',2,420.00,420.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-08-25 10:00:00','2025-08-25 10:00:00'),
+(16,6,4,'2025-09-11','2025-09-13',2,760.00,760.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-08-28 10:00:00','2025-08-28 10:00:00'),
+(17,7,5,'2025-09-14','2025-09-16',2,700.00,700.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-08-31 10:00:00','2025-08-31 10:00:00'),
+(18,3,6,'2025-09-17','2025-09-19',2,840.00,840.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-03 10:00:00','2025-09-03 10:00:00'),
+(19,4,7,'2025-09-20','2025-09-22',2,600.00,600.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-06 10:00:00','2025-09-06 10:00:00'),
+(20,5,8,'2025-09-23','2025-09-25',2,520.00,520.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-09 10:00:00','2025-09-09 10:00:00'),
+(21,6,9,'2025-09-26','2025-09-28',2,680.00,680.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-12 10:00:00','2025-09-12 10:00:00'),
+(22,7,10,'2025-09-29','2025-10-01',2,800.00,800.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-15 10:00:00','2025-09-15 10:00:00'),
+(23,3,11,'2025-10-02','2025-10-04',2,720.00,720.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-18 10:00:00','2025-09-18 10:00:00'),
+(24,4,12,'2025-10-05','2025-10-07',2,1000.00,1000.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-21 10:00:00','2025-09-21 10:00:00'),
+(25,5,13,'2025-10-08','2025-10-10',2,1176.00,1176.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-24 10:00:00','2025-09-24 10:00:00'),
+(26,6,25,'2025-10-11','2025-10-13',2,560.00,560.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-27 10:00:00','2025-09-27 10:00:00'),
+(27,7,26,'2025-10-14','2025-10-16',2,498.00,498.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-09-30 10:00:00','2025-09-30 10:00:00'),
+(28,3,27,'2025-10-17','2025-10-19',2,900.00,900.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-03 10:00:00','2025-10-03 10:00:00'),
+(29,4,28,'2025-10-20','2025-10-22',2,1440.00,1440.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-06 10:00:00','2025-10-06 10:00:00'),
+(30,5,29,'2025-10-23','2025-10-25',2,360.00,360.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-09 10:00:00','2025-10-09 10:00:00'),
+(31,6,30,'2025-10-26','2025-10-28',2,560.00,560.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-12 10:00:00','2025-10-12 10:00:00'),
+(32,7,31,'2025-10-29','2025-10-31',2,720.00,720.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-15 10:00:00','2025-10-15 10:00:00'),
+(33,3,32,'2025-11-01','2025-11-03',2,480.00,480.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-18 10:00:00','2025-10-18 10:00:00');
+
+INSERT INTO payments (booking_id, amount, payment_type, payment_method, reference_no, status, remarks, paid_at, created_at, updated_at)
+SELECT booking_id, total_price, 'Full', 'Online Banking', CONCAT('DEMO-RVW-', homestay_id), 'Paid',
+       'Demo assignment fixture; no real payment was made.', DATE_SUB(check_in, INTERVAL 3 DAY),
+       DATE_SUB(check_in, INTERVAL 3 DAY), DATE_SUB(check_in, INTERVAL 3 DAY)
+FROM bookings WHERE booking_id BETWEEN 13 AND 33;
+
+INSERT INTO reviews (booking_id, rating, comment, is_demo, status, created_at, updated_at) VALUES
+(13,5,'The OUG location worked well for our group, and the generous shared space made it easy for everyone to settle in together.',1,'Visible','2025-09-05 10:00:00','2025-09-05 10:00:00'),
+(14,5,'The Hartamas suite was a comfortable base for a short city visit, with useful places nearby for meals and errands.',1,'Visible','2025-09-08 10:00:00','2025-09-08 10:00:00'),
+(15,5,'Mont Kiara was convenient for our visit, and the suite gave us a comfortable place to relax after a busy day.',1,'Visible','2025-09-11 10:00:00','2025-09-11 10:00:00'),
+(16,5,'We enjoyed the quieter hillside setting and the slower pace around the property. It made a relaxing base for our short break.',1,'Visible','2025-09-14 10:00:00','2025-09-14 10:00:00'),
+(17,5,'The glasshouse has a lovely feel to it, and the surrounding highland scenery made the stay feel like a proper change of pace.',1,'Visible','2025-09-17 10:00:00','2025-09-17 10:00:00'),
+(18,5,'Janda Baik made a peaceful setting for our visit. It was a comfortable place to return to after spending time outdoors.',1,'Visible','2025-09-20 10:00:00','2025-09-20 10:00:00'),
+(19,5,'A comfortable place to return to after exploring Ipoh. The location made it easy to plan a relaxed weekend around town.',1,'Visible','2025-09-23 10:00:00','2025-09-23 10:00:00'),
+(20,5,'Staying near Sekinchan gave us a peaceful countryside break. We liked having time to enjoy the open surroundings.',1,'Visible','2025-09-26 10:00:00','2025-09-26 10:00:00'),
+(21,5,'The Melaka location made it convenient to plan our town visit, and the home gave us a comfortable place to unwind afterwards.',1,'Visible','2025-09-29 10:00:00','2025-09-29 10:00:00'),
+(22,5,'Desaru was a lovely coastal base for our short stay, and it was easy to settle into a slower holiday routine.',1,'Visible','2025-10-02 10:00:00','2025-10-02 10:00:00'),
+(23,5,'We enjoyed the sea views and the easygoing feel of the stay. It was a pleasant base for seeing Kota Kinabalu.',1,'Visible','2025-10-05 10:00:00','2025-10-05 10:00:00'),
+(24,5,'The island setting made this stay memorable. We appreciated the calm atmosphere after a day out on the water.',1,'Visible','2025-10-08 10:00:00','2025-10-08 10:00:00'),
+(25,5,'Seapark was convenient for food nearby, and the home gave our group a comfortable place to spend time together.',1,'Visible','2025-10-11 10:00:00','2025-10-11 10:00:00'),
+(26,5,'The distinctive triangular design made the stay fun, and the Paya Rumput location was a handy base for our Melaka trip.',1,'Visible','2025-10-14 10:00:00','2025-10-14 10:00:00'),
+(27,5,'The house had a welcoming family feel, and Bertam was a practical starting point for our time in Melaka.',1,'Visible','2025-10-17 10:00:00','2025-10-17 10:00:00'),
+(28,5,'Pantai Cenang was easy to reach from this family stay. The layout gave our group room to settle in after a day out.',1,'Visible','2025-10-20 10:00:00','2025-10-20 10:00:00'),
+(29,5,'Having a private pool at the villa made it easy to enjoy a quiet afternoon together between outings around Langkawi.',1,'Visible','2025-10-23 10:00:00','2025-10-23 10:00:00'),
+(30,5,'The studio was a compact and comfortable base in Desa Sri Hartamas, with useful places nearby for meals and errands.',1,'Visible','2025-10-26 10:00:00','2025-10-26 10:00:00'),
+(31,5,'The two-level layout gave the suite a little separation between relaxing and sleeping. Desa Sri Hartamas was convenient for our visit.',1,'Visible','2025-10-29 10:00:00','2025-10-29 10:00:00'),
+(32,5,'The two-bedroom layout worked well for our small family, and the shared living space made evenings together comfortable.',1,'Visible','2025-11-01 10:00:00','2025-11-01 10:00:00'),
+(33,5,'We enjoyed the private balcony and high-floor outlook. The studio made a comfortable base for a short Kuala Lumpur stay.',1,'Visible','2025-11-04 10:00:00','2025-11-04 10:00:00');
