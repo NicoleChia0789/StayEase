@@ -395,6 +395,10 @@ INSERT INTO homestays (homestay_id, name, state, city, address, description, bed
 (31, 'Societe Suites · Two Bedroom', 'Kuala Lumpur', 'Desa Sri Hartamas', 'Menara SCP Societe, 23, Jalan 19/70a, Desa Sri Hartamas, 50480 Kuala Lumpur', 'A 102 m² family suite for up to four, with two bedrooms, a shared living room, full kitchen, washer and dryer, high-speed Wi-Fi and complimentary parking. Building amenities include an infinity pool and gym.', 2, 2, 4, 360.00, 'Active'),
 (32, 'The Ooak Suites · Studio with Balcony', 'Kuala Lumpur', 'Mont Kiara', 'The Ooak @ Kiara 163, No. 5, Jalan Kiara 4, Mont Kiara, 50480 Kuala Lumpur', 'A 48 m² serviced studio for two, with a king bed, private balcony, en-suite bathroom, kitchenette and high-floor views. The residence offers high-speed Wi-Fi, complimentary parking and a rooftop sky pool.', 0, 1, 2, 240.00, 'Active');
 
+-- Staff-created Dear homestay, kept with its current local photos and selected facilities.
+INSERT INTO homestays (homestay_id, name, state, city, address, description, bedrooms, bathrooms, capacity, base_price, status) VALUES
+(38, 'Dear homestay', 'SELANGOR', 'Batu Caves, Selangor', 'No,100 Jalan BP60, Taman Bukit Permata, 68100 Batu Caves, Selangor.', 'Welcome to Dear homestay, located in Batu Caves, Selangor! This cozy and inviting property features a well-maintained bedroom complete with a comfortable bed, stylish wall art, and modern furnishings. The attached bathroom is clean and includes a glass-enclosed shower, a sink with a mirror, and fresh towels neatly arranged on shelving. Guests can enjoy a convenient kitchenette area equipped with a microwave, toaster, coffee maker, and organized snack storage. The homestay also offers verified facilities such as laundry and a fun foosball setup, making it a practical and delightful choice for your stay. Experience a relaxing and pleasant atmosphere throughout your visit.', 1, 1, 2, 60.00, 'Active');
+
 INSERT INTO homestay_images (homestay_id, image_path, is_cover, sort_order) VALUES
 (1, 'uploads/homestays/1/photo-01.webp', 1, 0),
 (1, 'uploads/homestays/1/photo-02.webp', 0, 1),
@@ -445,7 +449,11 @@ INSERT INTO homestay_images (homestay_id, image_path, is_cover, sort_order) VALU
 (9, 'uploads/homestays/9/cover.jpg', 1, 0),
 (10, 'uploads/homestays/10/cover.jpg', 1, 0),
 (11, 'uploads/homestays/11/cover.jpg', 1, 0),
-(12, 'uploads/homestays/12/cover.jpg', 1, 0);
+(12, 'uploads/homestays/12/cover.jpg', 1, 0),
+(38, 'uploads/homestays/38/photo-ff60007680ca4757.jpg', 1, 0),
+(38, 'uploads/homestays/38/photo-80b5259c147c3ddf.jpg', 0, 1),
+(38, 'uploads/homestays/38/photo-26742e6f51e8240a.jpg', 0, 2),
+(38, 'uploads/homestays/38/photo-d864291f8105171d.jpg', 0, 3);
 INSERT INTO tags (tag_id, tag_name) VALUES
 (1, 'beachfront'),
 (2, 'quiet'),
@@ -479,6 +487,7 @@ INSERT INTO homestay_tags (homestay_id, tag_id) VALUES
 (30,6),(30,8),(30,9),(30,12),(30,15),
 (31,3),(31,6),(31,8),(31,9),(31,12),(31,15),(31,17),
 (32,6),(32,8),(32,9),(32,12),(32,16),(32,17);
+INSERT INTO homestay_tags (homestay_id, tag_id) VALUES (38,13),(38,15);
 
 INSERT INTO promo_codes (promo_id, code, description, discount_type, discount_value, min_nights, min_amount, valid_from, valid_to, usage_limit, status) VALUES
 (1, 'WELCOME10', '10% off for any stay', 'Percent', 10.00, 1, 200.00, '2026-01-01', '2026-12-31', 100, 'Active'),
@@ -552,13 +561,14 @@ INSERT INTO bookings (booking_id, user_id, homestay_id, check_in, check_out, gue
 (30,5,29,'2025-10-23','2025-10-25',2,360.00,360.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-09 10:00:00','2025-10-09 10:00:00'),
 (31,6,30,'2025-10-26','2025-10-28',2,560.00,560.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-12 10:00:00','2025-10-12 10:00:00'),
 (32,7,31,'2025-10-29','2025-10-31',2,720.00,720.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-15 10:00:00','2025-10-15 10:00:00'),
-(33,3,32,'2025-11-01','2025-11-03',2,480.00,480.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-18 10:00:00','2025-10-18 10:00:00');
+(33,3,32,'2025-11-01','2025-11-03',2,480.00,480.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-18 10:00:00','2025-10-18 10:00:00'),
+(34,4,38,'2025-11-04','2025-11-06',2,120.00,120.00,'DEMO_ASSIGNMENT_REVIEW_FIXTURE','Checked-out','Online','2025-10-21 10:00:00','2025-10-21 10:00:00');
 
 INSERT INTO payments (booking_id, amount, payment_type, payment_method, reference_no, status, remarks, paid_at, created_at, updated_at)
 SELECT booking_id, total_price, 'Full', 'Online Banking', CONCAT('DEMO-RVW-', homestay_id), 'Paid',
        'Demo assignment fixture; no real payment was made.', DATE_SUB(check_in, INTERVAL 3 DAY),
        DATE_SUB(check_in, INTERVAL 3 DAY), DATE_SUB(check_in, INTERVAL 3 DAY)
-FROM bookings WHERE booking_id BETWEEN 13 AND 33;
+FROM bookings WHERE booking_id BETWEEN 13 AND 34;
 
 INSERT INTO reviews (booking_id, rating, comment, is_demo, status, created_at, updated_at) VALUES
 (13,5,'The OUG location worked well for our group, and the generous shared space made it easy for everyone to settle in together.',1,'Visible','2025-09-05 10:00:00','2025-09-05 10:00:00'),
@@ -581,4 +591,5 @@ INSERT INTO reviews (booking_id, rating, comment, is_demo, status, created_at, u
 (30,5,'The studio was a compact and comfortable base in Desa Sri Hartamas, with useful places nearby for meals and errands.',1,'Visible','2025-10-26 10:00:00','2025-10-26 10:00:00'),
 (31,5,'The two-level layout gave the suite a little separation between relaxing and sleeping. Desa Sri Hartamas was convenient for our visit.',1,'Visible','2025-10-29 10:00:00','2025-10-29 10:00:00'),
 (32,5,'The two-bedroom layout worked well for our small family, and the shared living space made evenings together comfortable.',1,'Visible','2025-11-01 10:00:00','2025-11-01 10:00:00'),
-(33,5,'We enjoyed the private balcony and high-floor outlook. The studio made a comfortable base for a short Kuala Lumpur stay.',1,'Visible','2025-11-04 10:00:00','2025-11-04 10:00:00');
+(33,5,'We enjoyed the private balcony and high-floor outlook. The studio made a comfortable base for a short Kuala Lumpur stay.',1,'Visible','2025-11-04 10:00:00','2025-11-04 10:00:00'),
+(34,5,'The Batu Caves location was convenient for our visit, and the homestay felt like a simple, comfortable place to recharge.',1,'Visible','2025-11-07 10:00:00','2025-11-07 10:00:00');
