@@ -79,6 +79,20 @@ document.addEventListener('DOMContentLoaded',()=>{
     location.assign(fallback);
   }));
 
+  // 促销类型改变时同步折扣上限和说明。 / Match the amount limit to the selected discount type.
+  document.querySelectorAll('.promotion-form').forEach(form=>{
+    const type=form.querySelector('[name=discount_type]');
+    const value=form.querySelector('[name=discount_value]');
+    const hint=form.querySelector('[data-discount-help]');
+    const updateDiscountLimit=()=>{
+      const isPercent=type?.value==='Percent';
+      if(value)value.max=isPercent?'100':'1000';
+      if(hint)hint.textContent=isPercent?'Percentage: 1–100% (e.g. 20).':'Fixed amount: RM 0.01–RM 1,000 (e.g. 50).';
+    };
+    type?.addEventListener('change',updateDiscountLimit);
+    updateDiscountLimit();
+  });
+
   document.querySelectorAll('[data-cancel-dialog-open]').forEach(button=>button.addEventListener('click',()=>{
     const dialog=button.closest('form')?.querySelector('[data-cancel-booking-dialog]');
     if(!dialog)return;

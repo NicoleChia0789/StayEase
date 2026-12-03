@@ -233,7 +233,19 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         // Promotions and pricing rules: save rules and change their status.
         if ($action==='save_promotion') {
             $id=(int)($_POST['promo_id']??0);$code=strtoupper(trim($_POST['code']??''));$desc=trim($_POST['description']??'');$type=$_POST['discount_type']??'Percent';$value=(float)($_POST['discount_value']??0);$minNights=max(1,(int)($_POST['min_nights']??1));$minAmount=max(0,(float)($_POST['min_amount']??0));$from=$_POST['valid_from']??'';$to=$_POST['valid_to']??'';$limit=(int)($_POST['usage_limit']??0);$status=$_POST['status']??'Active';
-            if(!$code||!in_array($type,['Percent','Fixed'],true)||$value<=0||($type==='Percent'&&$value>100)||!$from||!$to||$to<$from||$limit<1||!in_array($status,['Active','Inactive'],true)){flash('Check the promotion code, discount, dates and usage limit.','error');go('?page=promotion-form'.($id?'&id='.$id:''));}
+            // 逐项检查促销表单 / Validate each promotion field and show its own error.
+            $errors=[];$validDate=static fn($date)=>is_string($date)&&preg_match('/^\d{4}-\d{2}-\d{2}$/',$date)&&checkdate((int)substr($date,5,2),(int)substr($date,8,2),(int)substr($date,0,4));
+            if($code===''||strlen($code)<3||strlen($code)>30||!preg_match('/^[A-Z0-9_-]+$/',$code))$errors['code']='Use 3–30 letters, numbers, hyphens or underscores (example: STAY20).';
+            if(!in_array($type,['Percent','Fixed'],true))$errors['discount_type']='Choose Percentage or Fixed RM.';
+            if($value<=0)$errors['discount_value']='Enter a discount greater than 0.';elseif($type==='Percent'&&$value>100)$errors['discount_value']='Percentage discounts must be 1–100% (example: 20).';elseif($type==='Fixed'&&$value>1000)$errors['discount_value']='Fixed discounts can be RM 0.01–RM 1,000 (example: 50).';
+            $rawNights=(int)($_POST['min_nights']??0);if($rawNights<1||$rawNights>255)$errors['min_nights']='Enter 1–255 nights (example: 2).';
+            $rawMinAmount=(float)($_POST['min_amount']??0);if($rawMinAmount<0||$rawMinAmount>100000)$errors['min_amount']='Enter RM 0–RM 100,000 (example: 300).';
+            if($limit<1||$limit>100000)$errors['usage_limit']='Enter a redemption limit from 1 to 100,000.';
+            if(!$validDate($from))$errors['valid_from']='Choose a valid start date.';
+            if(!$validDate($to))$errors['valid_to']='Choose a valid end date.';elseif($validDate($from)&&$to<$from)$errors['valid_to']='End date must be the same as or later than the start date.';
+            if(!in_array($status,['Active','Inactive'],true))$errors['status']='Choose Active or Inactive.';
+            if($code!==''&&!isset($errors['code'])){$q=$pdo->prepare('SELECT promo_id FROM promo_codes WHERE code=? AND promo_id<>?');$q->execute([$code,$id]);if($q->fetchColumn())$errors['code']='This code is already in use. Choose another code.';}
+            if($errors){$_SESSION['promotion_form_errors']=$errors;$_SESSION['promotion_form_old']=$_POST;flash('Please correct the highlighted promotion fields.','error');go('?page=promotion-form'.($id?'&id='.$id:''));}
             if($id){$q=$pdo->prepare('UPDATE promo_codes SET code=?,description=?,discount_type=?,discount_value=?,min_nights=?,min_amount=?,valid_from=?,valid_to=?,usage_limit=?,status=? WHERE promo_id=?');$q->execute([$code,$desc,$type,$value,$minNights,$minAmount,$from,$to,$limit,$status,$id]);}
             else{$q=$pdo->prepare('INSERT INTO promo_codes(code,description,discount_type,discount_value,min_nights,min_amount,valid_from,valid_to,usage_limit,status) VALUES(?,?,?,?,?,?,?,?,?,?)');$q->execute([$code,$desc,$type,$value,$minNights,$minAmount,$from,$to,$limit,$status]);}
             flash('Promotion saved.');go('?page=promotions');
