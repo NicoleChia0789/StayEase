@@ -62,21 +62,44 @@ function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): v
     }catch(Throwable $e){foreach($saved as $photo)if(is_file($photo['absolute']))@unlink($photo['absolute']);throw $e;}
 }
 
-/** Copy the listing's saved photos into the session's trusted AI staging folder. */
+/**
+ * Copy saved local or public listing photos into a private AI staging folder.
+ * 复制已保存的本地或公开房源照片到 AI 临时文件夹。
+ */
 function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
     if($homestayId<1)return ['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];
     $q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');$q->execute([$homestayId]);$paths=$q->fetchAll(PDO::FETCH_COLUMN);
     $directory=__DIR__.'/uploads/homestays/'.$homestayId;$root=realpath($directory);
     $targetDirectory=sys_get_temp_dir().DIRECTORY_SEPARATOR.'stayease-ai-pending'.DIRECTORY_SEPARATOR.hash('sha256',session_id());
     if(!is_dir($targetDirectory)&&!mkdir($targetDirectory,0700,true)&&!is_dir($targetDirectory))throw new RuntimeException('Could not prepare saved photos for AI generation.');
-    $files=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];$mimeExtensions=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
-    foreach($paths as $relative){
-        $real=realpath(__DIR__.'/'.str_replace(['/','\\'],DIRECTORY_SEPARATOR,(string)$relative));
-        if(!$root||!$real||!is_file($real)||!str_starts_with(strtolower($real),strtolower($root.DIRECTORY_SEPARATOR)))continue;
-        $finfo=new finfo(FILEINFO_MIME_TYPE);$mime=$finfo->file($real);if(!isset($mimeExtensions[$mime])||!@getimagesize($real))continue;
-        $tmp=$targetDirectory.DIRECTORY_SEPARATOR.'saved-'.bin2hex(random_bytes(10)).'.'.$mimeExtensions[$mime];
-        if(!copy($real,$tmp))continue;
-        $files['name'][]=basename((string)$relative);$files['tmp_name'][]=$tmp;$files['error'][]=UPLOAD_ERR_OK;$files['size'][]=(int)filesize($tmp);
+    $files=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];$mimeExtensions=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];$finfo=new finfo(FILEINFO_MIME_TYPE);
+    foreach($paths as $imagePath){
+        $imagePath=(string)$imagePath;$displayName=basename($imagePath);
+        // Remote images are downloaded only from public HTTPS hosts. / 远程图片只从公开 HTTPS 主机下载。
+        if(preg_match('~^https://~i',$imagePath)){
+            $parts=parse_url($imagePath);$host=strtolower((string)($parts['host']??''));
+            if(!$host||isset($parts['user'])||isset($parts['pass']))continue;
+            $ips=gethostbynamel($host)?:[];if(!$ips)continue;$publicHost=true;
+            foreach($ips as $ip)if(!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)){$publicHost=false;break;}
+            if(!$publicHost)continue;
+            $context=stream_context_create(['http'=>['method'=>'GET','timeout'=>12,'follow_location'=>0,'ignore_errors'=>true,'header'=>"User-Agent: StayEase image preview\r\nAccept: image/jpeg,image/png,image/webp\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'allow_self_signed'=>false]]);
+            $content=@file_get_contents($imagePath,false,$context,0,5*1024*1024+1);
+            if($content===false||strlen($content)>5*1024*1024)continue;
+            $status=(string)($http_response_header[0]??'');if(!preg_match('~\s200\s~',$status))continue;
+            $tmp=tempnam($targetDirectory,'saved-');if($tmp===false)continue;
+            if(file_put_contents($tmp,$content)!==strlen($content)){@unlink($tmp);continue;}
+            $real=$tmp;
+        }else{
+            $real=realpath(__DIR__.'/'.str_replace(['/','\\'],DIRECTORY_SEPARATOR,$imagePath));
+            if(!$root||!$real||!is_file($real)||!str_starts_with(strtolower($real),strtolower($root.DIRECTORY_SEPARATOR)))continue;
+            $tmp=$targetDirectory.DIRECTORY_SEPARATOR.'saved-'.bin2hex(random_bytes(10));
+            if(!copy($real,$tmp))continue;
+        }
+        $mime=$finfo->file($tmp);$size=filesize($tmp)?:0;
+        if(!isset($mimeExtensions[$mime])||$size<1||$size>5*1024*1024||!@getimagesize($tmp)){@unlink($tmp);continue;}
+        $extension=$mimeExtensions[$mime];$namedTmp=$tmp.'.'.$extension;
+        if(!rename($tmp,$namedTmp)){@unlink($tmp);continue;}
+        $files['name'][]=$displayName?:'saved-photo.'.$extension;$files['tmp_name'][]=$namedTmp;$files['error'][]=UPLOAD_ERR_OK;$files['size'][]=$size;
     }
     return $files;
 }
