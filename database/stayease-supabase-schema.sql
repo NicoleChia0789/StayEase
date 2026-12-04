@@ -245,7 +245,7 @@ CREATE INDEX idx_review_moderation_review ON public.review_moderation_log (revie
 
 -- This view excludes assignment/sample reviews from the public average.
 -- 这个视图不把作业演示评价计入公开平均分。
-CREATE VIEW public.v_homestay_ratings AS
+CREATE VIEW public.v_homestay_ratings WITH (security_invoker = true) AS
 SELECT b.homestay_id,
        ROUND(AVG(r.rating)::numeric, 2) AS avg_rating,
        COUNT(*) AS review_count
