@@ -213,7 +213,7 @@ CREATE TABLE payments (
   verified_by     INT UNSIGNED  NULL,             -- staff audit user for refunds; retained for historical compatibility
   amount          DECIMAL(10,2) NOT NULL,
   payment_type    ENUM('Deposit','Full','Balance') NOT NULL,
-  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer') NOT NULL,
+  payment_method  ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Other') NOT NULL,
   reference_no    VARCHAR(50)   NULL,
   proof_path      VARCHAR(255)  NULL,             -- uploaded transfer slip (path only)
   status          ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending', -- legacy Rejected retained for compatibility

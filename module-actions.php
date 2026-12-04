@@ -282,14 +282,14 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         // 顾客线下付款由员工记录；线上付款走顾客付款表单。
         // Staff record offline payments; online payments use the customer payment form.
         if ($action==='record_offline_payment') {
-            $id=(int)($_POST['booking_id']??0);$method=(string)($_POST['payment_method']??'');$allowedMethods=['Bank Transfer','E-Wallet'];
-            if(!in_array($method,$allowedMethods,true)){flash('Choose Bank Transfer or E-Wallet / QR.','error');go('?page=booking-detail&id='.$id);}
+            $id=(int)($_POST['booking_id']??0);$method=(string)($_POST['payment_method']??'');$otherMethod=trim((string)($_POST['other_payment_method']??''));$allowedMethods=['Bank Transfer','E-Wallet','Other'];
+            if(!in_array($method,$allowedMethods,true)||($method==='Other'&&($otherMethod===''||strlen($otherMethod)>80))){flash('Choose a supported payment method and describe it if you selected Other.','error');go('?page=booking-detail&id='.$id);}
             $pdo->beginTransaction();$q=$pdo->prepare('SELECT status,total_price,check_in FROM bookings WHERE booking_id=? FOR UPDATE');$q->execute([$id]);$booking=$q->fetch();
             if(!$booking||$booking['status']!=='Pending'){$pdo->rollBack();flash('Only an unpaid pending booking can be confirmed with an offline payment.','error');go('?page=booking-detail&id='.$id);}
             $q=$pdo->prepare("SELECT COALESCE(SUM(amount-refund_amount),0) FROM payments WHERE booking_id=? AND status IN ('Paid','Partially Refunded')");$q->execute([$id]);$paid=(float)$q->fetchColumn();$due=(float)$booking['total_price']-$paid;
             if($due<=0){$pdo->rollBack();flash('This booking is already fully paid.','error');go('?page=booking-detail&id='.$id);}
             $reference='STAFF-'.date('Ymd').'-'.$id.'-'.strtoupper(bin2hex(random_bytes(3)));$type=$paid>0?'Balance':'Full';
-            $q=$pdo->prepare("INSERT INTO payments(booking_id,verified_by,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,?,'Paid','Offline payment checked and recorded by staff.',NOW())");$q->execute([$id,current_user()['user_id'],$due,$type,$method,$reference]);
+            $remarks=$method==='Other'?'Other payment: '.$otherMethod:'Offline payment checked and recorded by staff.';$q=$pdo->prepare("INSERT INTO payments(booking_id,verified_by,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,?,'Paid',?,NOW())");$q->execute([$id,current_user()['user_id'],$due,$type,$method,$reference,$remarks]);
             $q=$pdo->prepare("UPDATE bookings SET status='Confirmed' WHERE booking_id=? AND status='Pending'");$q->execute([$id]);$pdo->commit();flash('Offline payment recorded and verified by staff. Booking confirmed; no payment was processed by StayEase.');go('?page=booking-detail&id='.$id);
         }
         // 取消与退款：订单取消、申请审核和退款记录分开处理。
@@ -374,12 +374,22 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         // 顾客付款与评价：保存付款记录，完成入住后才可评价。
         // Customer payment and reviews: record payment and allow reviews after checkout.
         if ($action==='submit_payment') {
-            $booking=(int)($_POST['booking_id']??0);$method=$_POST['payment_method']??'';$reference='TEST-'.date('Ymd').'-'.$booking.'-'.strtoupper(bin2hex(random_bytes(3)));$methods=['Credit/Debit Card','Online Banking','E-Wallet'];
+            $booking=(int)($_POST['booking_id']??0);$method=(string)($_POST['payment_method']??'');$methods=['Credit/Debit Card','Online Banking','E-Wallet','Other'];
+            $bank=(string)($_POST['bank_name']??'');$wallet=(string)($_POST['wallet_name']??'');$otherMethod=trim((string)($_POST['other_payment_method']??''));$remarks=null;
+            $banks=['Maybank','CIMB Bank','Public Bank','RHB Bank','Hong Leong Bank','AmBank','Bank Islam','UOB Malaysia','HSBC Malaysia'];
+            $wallets=["Touch 'n Go eWallet",'GrabPay','Boost','ShopeePay'];
             $paymentReturn='?page=payments-customer&booking_id='.$booking.'#payment-booking-'.$booking;
+            if($method==='Online Banking'&&!in_array($bank,$banks,true)){flash('Select your bank to continue.','error');go($paymentReturn);}
+            if($method==='E-Wallet'&&!in_array($wallet,$wallets,true)){flash('Select your e-wallet to continue.','error');go($paymentReturn);}
+            if($method==='Other'&&($otherMethod===''||strlen($otherMethod)>80)){flash('Enter the other payment method (up to 80 characters).','error');go($paymentReturn);}
+            if($method==='Online Banking')$remarks='Bank selected: '.$bank;
+            if($method==='E-Wallet')$remarks='E-wallet selected: '.$wallet;
+            if($method==='Other')$remarks='Other payment: '.$otherMethod;
+            $reference='SE-'.date('Ymd').'-'.$booking.'-'.strtoupper(bin2hex(random_bytes(3)));
             $pdo->beginTransaction();$q=$pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?) FOR UPDATE');$q->execute([$booking,current_user()['user_id'],current_user()['role']==='Staff']);$row=$q->fetch();
             if(!$row||!in_array($method,$methods,true)||$row['status']==='Cancelled'){$pdo->rollBack();flash('Choose a valid booking and payment method.','error');go($paymentReturn);}
             $q=$pdo->prepare("SELECT COALESCE(SUM(amount-refund_amount),0) FROM payments WHERE booking_id=? AND status IN ('Paid','Partially Refunded')");$q->execute([$booking]);$paid=(float)$q->fetchColumn();$due=(float)$row['total_price']-$paid;if($due<=0){$pdo->rollBack();flash('This booking has no outstanding balance.','error');go($paymentReturn);}
-            $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$booking]);$type=$paid>0?'Balance':'Full';$q=$pdo->prepare("INSERT INTO payments(booking_id,amount,payment_type,payment_method,reference_no,status,paid_at) VALUES(?,?,?,?,?,'Paid',NOW())");$q->execute([$booking,$due,$type,$method,$reference?:null]);$paymentId=(int)$pdo->lastInsertId();$pdo->prepare("UPDATE bookings SET status=IF(status='Pending','Confirmed',status) WHERE booking_id=?")->execute([$booking]);$pdo->commit();flash('Demo payment recorded. Your booking is confirmed in this project simulation. No money was transferred.');go('?page=payment-success&id='.$paymentId);
+            $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$booking]);$type=$paid>0?'Balance':'Full';$q=$pdo->prepare("INSERT INTO payments(booking_id,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,'Paid',?,NOW())");$q->execute([$booking,$due,$type,$method,$reference,$remarks]);$paymentId=(int)$pdo->lastInsertId();$pdo->prepare("UPDATE bookings SET status=IF(status='Pending','Confirmed',status) WHERE booking_id=?")->execute([$booking]);$pdo->commit();flash('Payment recorded. Your booking is confirmed.');go('?page=payment-success&id='.$paymentId);
         }
         if ($action==='cancel_payment') {$paymentId=(int)($_POST['payment_id']??0);$q=$pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE p.payment_id=? AND p.status='Pending' AND b.user_id=?");$q->execute([$paymentId,current_user()['user_id']]);flash($q->rowCount()?'Pending payment cancelled.':'This pending payment can no longer be cancelled.',$q->rowCount()?'success':'error');go('?page=payments-customer');}
         if ($action==='save_review') {$booking=(int)($_POST['booking_id']??0);$rating=(int)($_POST['rating']??0);$comment=trim($_POST['comment']??'');$q=$pdo->prepare("SELECT b.booking_id FROM bookings b WHERE b.booking_id=? AND b.user_id=? AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=? AND (SELECT COALESCE(SUM(p.amount-p.refund_amount),0) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded'))>=b.total_price)) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");$q->execute([$booking,current_user()['user_id'],date('Y-m-d')]);if(!$q->fetchColumn()||$rating<1||$rating>5||strlen($comment)<5){flash('Reviews require a completed paid stay, a 1–5 star rating and a short comment.','error');go('?page=reviews-customer');}$q=$pdo->prepare('INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,\'Visible\') ON DUPLICATE KEY UPDATE rating=VALUES(rating),comment=VALUES(comment)');$q->execute([$booking,$rating,$comment]);flash('Your review was saved.');go('?page=reviews-customer');}

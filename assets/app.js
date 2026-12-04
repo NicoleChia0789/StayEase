@@ -75,7 +75,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   document.querySelectorAll('[data-page-back]').forEach(button=>button.addEventListener('click',()=>{
     const fallback=button.dataset.fallback||'?';
-    // 回到当前流程的父页面，而不是撤销日期选择等同页操作。
+    // 返回上一页，像浏览器的返回键一样撤回上一步导航。
+    // Go back one history step, like the browser Back button.
+    if(window.history.length>1){window.history.back();return;}
     location.assign(fallback);
   }));
 
@@ -121,6 +123,20 @@ document.addEventListener('DOMContentLoaded',()=>{
     form?.querySelectorAll('.payment-method-option').forEach(label=>label.classList.toggle('is-selected',label.contains(input)));
   }));
   document.querySelectorAll('[data-payment-method]:checked').forEach(input=>input.dispatchEvent(new Event('change',{bubbles:true})));
+
+  // 格式化卡号和有效期；这些字段只用于本次提交，不会写入付款资料。
+  // Format card inputs for this submission; never save them with payment records.
+  document.querySelectorAll('[data-card-number]').forEach(input=>input.addEventListener('input',()=>{
+    const digits=input.value.replace(/\D/g,'').slice(0,19);
+    input.value=digits.replace(/(.{4})/g,'$1 ').trim();
+  }));
+  document.querySelectorAll('[data-card-expiry]').forEach(input=>input.addEventListener('input',()=>{
+    const digits=input.value.replace(/\D/g,'').slice(0,4);
+    input.value=digits.length>2?digits.slice(0,2)+'/'+digits.slice(2):digits;
+  }));
+  document.querySelectorAll('[data-card-cvv]').forEach(input=>input.addEventListener('input',()=>{
+    input.value=input.value.replace(/\D/g,'').slice(0,4);
+  }));
 
   const staffToggle=document.querySelector('[data-staff-sidebar-toggle]');
   if(staffToggle){

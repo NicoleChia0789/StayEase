@@ -174,7 +174,7 @@ CREATE TABLE public.payments (
   verified_by integer REFERENCES public.users(user_id),
   amount numeric(10,2) NOT NULL CHECK (amount > 0),
   payment_type varchar(10) NOT NULL CHECK (payment_type IN ('Deposit', 'Full', 'Balance')),
-  payment_method varchar(30) NOT NULL CHECK (payment_method IN ('Credit/Debit Card', 'Online Banking', 'E-Wallet', 'Bank Transfer')),
+  payment_method varchar(30) NOT NULL CHECK (payment_method IN ('Credit/Debit Card', 'Online Banking', 'E-Wallet', 'Bank Transfer', 'Other')),
   reference_no varchar(50),
   proof_path varchar(255),
   status varchar(25) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Rejected', 'Void', 'Refunded', 'Partially Refunded')),
