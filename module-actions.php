@@ -2,7 +2,12 @@
 // 表单送出后在这里检查资料并更新数据库。 / Validate submitted forms and save changes to MySQL.
 // 本档案按功能处理 POST 表单，不负责显示页面。
 // This file handles POST actions; it does not build the page layout.
-/** Normalize and validate optional homestay image uploads before changing a listing. */
+/**
+ * 检查房源照片上传的格式、数量和大小。
+ * Check the format, count and size of uploaded homestay photos.
+ * Input: PHP upload array / 输入：PHP 上传档案数组。
+ * Output: validated photo list or an error / 输出：有效照片清单或错误资料。
+ */
 function homestay_photo_uploads(array $files): array {
     $photos=[];
     if(!isset($files['name'])||!is_array($files['name']))return $photos;
@@ -23,7 +28,12 @@ function homestay_photo_uploads(array $files): array {
     return $photos;
 }
 
-/** Keep uploaded photos available after the AI form redirects back to the editor. */
+/**
+ * 暂存 AI 表单照片，让页面跳转后仍可继续使用。
+ * Stage AI photos so they remain available after returning to the editor.
+ * Input: uploaded files and homestay ID / 输入：上传照片和房源编号。
+ * Output: temporary-file details or an error / 输出：暂存档案资料或错误资料。
+ */
 function stage_homestay_ai_photos(array $files, int $homestayId): array {
     $photos=homestay_photo_uploads($files);
     if(!$photos)return $_SESSION['homestay_pending_photos'][$homestayId]??[];
@@ -36,6 +46,8 @@ function stage_homestay_ai_photos(array $files, int $homestayId): array {
     return $staged;
 }
 
+// 功能：把通过检查的照片保存到房源记录。输入：数据库、房源编号和照片清单。输出：无。
+// Purpose: Save validated photos for a listing. Input: database, listing ID and photo list. Output: none.
 function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): void {
     if(!$photos)return;
     $directory=__DIR__.'/uploads/homestays/'.$homestayId;
@@ -65,6 +77,9 @@ function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): v
 /**
  * Copy saved local or public listing photos into a private AI staging folder.
  * 复制已保存的本地或公开房源照片到 AI 临时文件夹。
+ * Copy saved local or public listing photos into a temporary AI folder.
+ * Input: database and homestay ID / 输入：数据库连线和房源编号。
+ * Output: PHP upload-style photo array / 输出：符合 PHP 上传格式的照片数组。
  */
 function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
     if($homestayId<1)return ['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];
@@ -106,7 +121,12 @@ function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
     return $files;
 }
 
-/** Handle database-backed actions shared by StayEase modules. */
+/**
+ * 处理各个模块共用的表单动作，并在需要时更新数据库。
+ * Handle shared form actions and update the database when needed.
+ * Input: action name and optional database connection / 输入：动作名称和可选数据库连线。
+ * Output: none; redirects or displays the action result / 输出：无；会跳转或显示处理结果。
+ */
 function handle_module_action(string $action, ?PDO $pdo): void {
     $actions=['save_homestay','add_facility','remove_staged_photo','remove_homestay_photo','set_homestay_status','delete_homestay','generate_ai_description','save_description','save_promotion','set_promotion_status','save_pricing_rule','set_pricing_rule_status','create_booking','change_booking_status','cancel_booking','staff_cancel_booking','record_offline_payment','decide_cancel_request','decide_refund_request','record_approved_refund','create_block','update_block','remove_block','submit_payment','cancel_payment','save_review','moderate_review','reply_review','save_profile','change_password','deactivate_account'];
     if (!in_array($action,$actions,true)) return;

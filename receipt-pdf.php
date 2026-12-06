@@ -8,24 +8,36 @@ $receipt=$q->fetch();
 if(!$receipt||!in_array($receipt['status'],['Paid','Refunded','Partially Refunded'],true)){http_response_code(404);exit('Paid receipt not found.');}
 
 // PDF 文字使用标准 Helvetica 字体，减少服务器设置要求。
+// 功能：转义 PDF 字串中的特殊符号。输入：原始文字。输出：安全 PDF 文字。
+// Purpose: Escape special characters in PDF text. Input: raw text. Output: safe PDF text.
 $escape=static function(string $text):string{
     $text=function_exists('iconv')?(iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$text)?:''):$text;
     $text=preg_replace('/[^\x20-\x7E\x80-\xFF]/','?',$text)??'';
     return str_replace(['\\','(',')'],['\\\\','\\(','\\)'],$text);
 };
 $stream="";
+// 功能：格式化收据金额。输入：金额。输出：两位小数文字。
+// Purpose: Format a receipt amount. Input: amount. Output: two-decimal text.
 $number=static fn(float $value):string=>number_format($value,2,'.',',');
+// 功能：在 PDF 绘制矩形。输入：位置、大小、填色和可选边框。输出：无（更新 PDF 内容）。
+// Purpose: Draw a PDF rectangle. Input: position, size, fill and optional border. Output: none (updates PDF content).
 $rect=static function(float $x,float $y,float $w,float $h,array $fill,?array $stroke=null)use(&$stream):void{
     $stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$fill))." rg\n";
     if($stroke){$stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$stroke))." RG\n1 w\n";}
     $stream.=number_format($x,2,'.',' ').' '.number_format($y,2,'.',' ').' '.number_format($w,2,'.',' ').' '.number_format($h,2,'.',' ')." re ".($stroke?'B':'f')."\n";
 };
+// 功能：在 PDF 绘制分隔线。输入：起点、终点和颜色。输出：无（更新 PDF 内容）。
+// Purpose: Draw a divider line in the PDF. Input: endpoints and color. Output: none (updates PDF content).
 $rule=static function(float $x1,float $y1,float $x2,float $y2,array $color=[0.84,0.82,0.77])use(&$stream):void{
     $stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$color))." RG\n0.7 w\n".number_format($x1,2,'.',' ').' '.number_format($y1,2,'.',' ')." m\n".number_format($x2,2,'.',' ').' '.number_format($y2,2,'.',' ')." l S\n";
 };
+// 功能：在 PDF 指定位置绘制文字。输入：文字、位置、字号、字体和颜色。输出：无（更新 PDF 内容）。
+// Purpose: Draw text at a PDF position. Input: text, position, size, font and color. Output: none (updates PDF content).
 $text=static function(string $value,float $x,float $y,float $size=10,string $font='F1',array $color=[0.13,0.20,0.16])use(&$stream,$escape):void{
     $stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$color))." rg\nBT /$font ".number_format($size,1,'.','')." Tf 1 0 0 1 ".number_format($x,2,'.',' ').' '.number_format($y,2,'.',' ')." Tm (".$escape($value).") Tj ET\n";
 };
+// 功能：靠右对齐绘制 PDF 文字。输入：文字、右边界、位置和文字样式。输出：无。
+// Purpose: Draw right-aligned PDF text. Input: text, right edge, position and text style. Output: none.
 $rightText=static function(string $value,float $right,float $y,float $size=10,string $font='F1',array $color=[0.13,0.20,0.16])use($text,$escape):void{
     $converted=function_exists('iconv')?(iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$value)?:''):$value;
     $text($value,$right-(strlen($converted)*$size*0.52),$y,$size,$font,$color);

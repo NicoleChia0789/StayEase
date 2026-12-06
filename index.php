@@ -5,6 +5,8 @@ session_start();
 
 // 读取系统设置，先看服务器环境变量，再看本机 .env。
 // Read settings from server variables first, then from the local .env file.
+// 功能：读取服务器或本机设置。输入：设置名称、默认值。输出：设置文字。
+// Purpose: Read a server or local setting. Input: setting key and default. Output: setting text.
 function app_setting(string $key, string $default = ''): string
 {
     static $fileValues = null;
@@ -44,6 +46,8 @@ date_default_timezone_set(app_setting('STAYEASE_TIMEZONE','Asia/Kuala_Lumpur'));
 
 // 数据库连接与旧数据库兼容处理。
 // Database connection and small compatibility updates for older databases.
+// 功能：连接 StayEase 数据库。输入：无。输出：PDO 连线或 null。
+// Purpose: Connect to the StayEase database. Input: none. Output: PDO connection or null.
 function db(): ?PDO {
     static $pdo = false;
     if ($pdo !== false) return $pdo;
@@ -86,12 +90,16 @@ function db(): ?PDO {
 
 // 共用的小工具：文字安全显示、登录状态、金额和地点格式。
 // Small shared helpers for safe text, login state, money and location labels.
+// 功能：安全处理网页文字。输入：任意值。输出：HTML 安全文字。
+// Purpose: Escape text before showing it in HTML. Input: any value. Output: safe HTML text.
 function esc($v): string
 {
     return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 }
 // 统一州名，避免搜索筛选出现重复的拼法。
 // Normalize state labels so filters do not show duplicate spellings.
+// 功能：统一州名显示。输入：州名文字。输出：标准州名。
+// Purpose: Normalize a state label. Input: state text. Output: standard state name.
 function stay_state_label(string $state): string {
     $state = trim(preg_replace('/\s+/', ' ', $state));
     $key = strtolower($state);
@@ -139,6 +147,8 @@ function stay_state_label(string $state): string {
 }
 // 根据房源地点资料返回标准州名。
 // Return one normalized state name for a homestay.
+// 功能：从房源资料找出州名。输入：房源资料数组。输出：标准州名。
+// Purpose: Find the normalized state for a listing. Input: homestay data. Output: state name.
 function stay_state_for_home(array $home): string {
     $state = stay_state_label((string) ($home['state'] ?? ''));
     $city = strtolower(trim((string) ($home['city'] ?? '')));
@@ -168,22 +178,30 @@ function stay_state_for_home(array $home): string {
 
     return $state;
 }
+// 功能：跳转到指定页面。输入：网址。输出：无（跳转后结束请求）。
+// Purpose: Redirect to a page. Input: URL. Output: none (the request ends after redirect).
 function go(string $url): never
 {
     header('Location: ' . $url);
     exit;
 }
 
+// 功能：保存一次性提示讯息。输入：讯息和提示类别。输出：无。
+// Purpose: Store a one-time notice. Input: message and notice type. Output: none.
 function flash(string $message, string $type = 'success'): void
 {
     $_SESSION['flash'] = [$message, $type];
 }
 
+// 功能：读取目前登录者。输入：无。输出：用户资料或 null。
+// Purpose: Get the signed-in user. Input: none. Output: user data or null.
 function current_user(): ?array
 {
     return $_SESSION['user'] ?? null;
 }
 
+// 功能：要求顾客先登录。输入：无。输出：无（未登录时跳转）。
+// Purpose: Require a customer login. Input: none. Output: none (redirects if signed out).
 function require_login(): void
 {
     if (!current_user()) {
@@ -195,17 +213,23 @@ function require_login(): void
     }
 }
 
+// 功能：显示马币整数金额。输入：金额。输出：格式化金额文字。
+// Purpose: Format a whole-ringgit amount. Input: amount. Output: formatted currency text.
 function money($v): string
 {
     return 'RM ' . number_format((float) $v, 0);
 }
 
+// 功能：显示两位小数的马币金额。输入：金额。输出：格式化金额文字。
+// Purpose: Format a ringgit amount to two decimals. Input: amount. Output: formatted currency text.
 function money_precise($v): string
 {
     return 'RM ' . number_format((float) $v, 2);
 }
 // 规范顾客填写的马来西亚手机号码。
 // Check and standardize customer phone numbers.
+// 功能：检查并标准化马来西亚手机号码。输入：号码文字。输出：标准号码或 null。
+// Purpose: Validate and normalize a Malaysian mobile number. Input: phone text. Output: normalized number or null.
 function normalize_malaysia_phone(string $phone): ?string {
     $value=trim($phone);
     if($value===''||preg_match('/[A-Za-z]/',$value))return null;
@@ -216,6 +240,8 @@ function normalize_malaysia_phone(string $phone): ?string {
 }
 // 注册时只接受带 +60 和连字符的指定格式。
 // Sign-up requires the displayed +60 mobile number format.
+// 功能：格式化手机号码供页面显示。输入：号码文字。输出：显示格式。
+// Purpose: Format a phone number for display. Input: phone text. Output: formatted phone text.
 function display_malaysia_phone(string $phone): string {
     $normalized=normalize_malaysia_phone($phone);
     if(!$normalized)return trim($phone)?:'Not provided';
@@ -224,6 +250,8 @@ function display_malaysia_phone(string $phone): string {
     return '+60'.substr($national,0,$prefix).'-'.substr($national,$prefix);
 }
 
+// 功能：检查注册页面指定格式的号码。输入：号码文字。输出：标准号码或 null。
+// Purpose: Validate the sign-up phone format. Input: phone text. Output: normalized number or null.
 function normalize_signup_phone(string $phone): ?string {
     // 注册只接受国际手机格式，例如 +6012-3456789。
     if(!preg_match('/^\+60\s?(1\d)\s?-\s?(\d{7,8})$/',trim($phone),$match))return null;
@@ -231,11 +259,15 @@ function normalize_signup_phone(string $phone): ?string {
 }
 // 顾客取消预订时可以选择的原因。
 // Reasons a customer can select when cancelling a booking.
+// 功能：提供取消预订的选项。输入：无。输出：原因选项数组。
+// Purpose: List booking-cancellation choices. Input: none. Output: an array of reasons.
 function cancellation_reason_options(): array {
     return ['Wrong dates or times','Change of travel plans','Guest count changed','Found another homestay','Booking made by mistake','Other'];
 }
 // 计算住宿总价、价格规则折扣和优惠码折扣。
 // Calculate the stay total, pricing-rule discount and promo discount.
+// 功能：计算住宿价格、规则折扣和优惠码。输入：数据库、房源、日期和优惠码。输出：报价资料数组。
+// Purpose: Calculate stay price and discounts. Input: database, listing, dates and promo code. Output: quote data.
 function quote_stay(PDO $pdo, array $stay, string $checkin, string $checkout, string $promoCode=''): array {
     $nights = (int) ((strtotime($checkout) - strtotime($checkin)) / 86400);
     $roomTotal = 0.0;
@@ -319,6 +351,8 @@ $demo = [
 
 // 读取当前可显示的房源及照片、设施和评分。
 // Load active homestays together with photos, facilities and ratings.
+// 功能：读取可显示的房源资料。输入：无。输出：房源数组。
+// Purpose: Load listings that can be displayed. Input: none. Output: homestay data array.
 function stays(): array {
     global $demo; $pdo=db(); if (!$pdo) return $demo;
     try {
@@ -329,6 +363,8 @@ function stays(): array {
 }
 // 从当前房源清单中寻找指定编号的房源。
 // Find one homestay by its ID from the current listing data.
+// 功能：按编号寻找房源。输入：房源编号。输出：房源资料或 null。
+// Purpose: Find a homestay by ID. Input: homestay ID. Output: listing data or null.
 function find_stay(int $id): ?array
 {
     foreach (stays() as $stay) {
@@ -341,6 +377,8 @@ function find_stay(int $id): ?array
 }
 // 获取房源设施筛选选项，优先使用数据库中的设施标签。
 // Get facility filters, using saved database tags when available.
+// 功能：读取房源设施筛选选项。输入：可选数据库连线。输出：设施名称数组。
+// Purpose: Load facility filter options. Input: optional database connection. Output: facility labels.
 function stay_facility_options(?PDO $pdo=null): array {
     $labels=['beachfront'=>'Beachfront','quiet'=>'Quiet stay','family_friendly'=>'Family friendly','pet_friendly'=>'Pet friendly','pool'=>'Swimming pool','city_center'=>'City center','nature'=>'Nature','wifi'=>'Wi-Fi','kitchen'=>'Kitchen','romantic'=>'Romantic stay','bbq'=>'BBQ facilities','free_parking'=>'Free parking','foosball'=>'Foosball','gym'=>'Gym','laundry'=>'Laundry','balcony'=>'Balcony','sky_pool'=>'Sky pool','air_conditioning'=>'Air conditioning','heating'=>'Heating','workspace'=>'Dedicated workspace','tv'=>'TV','refrigerator'=>'Refrigerator','microwave'=>'Microwave','washer'=>'Washer','dryer'=>'Dryer','hot_water'=>'Hot water','hair_dryer'=>'Hair dryer','iron'=>'Iron','self_checkin'=>'Self check-in','keypad'=>'Keypad entry','bbq_grill'=>'BBQ grill','garden'=>'Garden','beach_access'=>'Beach access','high_chair'=>'High chair','crib'=>'Baby crib','smoke_alarm'=>'Smoke alarm','first_aid_kit'=>'First-aid kit','fire_extinguisher'=>'Fire extinguisher','elevator'=>'Elevator','ev_charger'=>'EV charger','hot_tub'=>'Hot tub'];
     if(!$pdo)return $labels;
@@ -552,6 +590,8 @@ $staffTitle=match($page){'profile'=>'Profile','booking-history','booking-detail'
 <?php elseif(in_array($page,['prototype','bookings','profile','customers','customer-detail','homestays-admin','homestay-form','ai-description','booking-flow','booking-history','booking-detail','availability-calendar','blocked-date-form','promotions','pricing-rules','pricing-rule-form','promotions-public','promotion-form','payments-customer','receipts-customer','invoices-customer','payments-admin','payment-detail','refund-payment','receipt','invoice','payment-success','reviews-public','reviews-customer','reviews-admin','review-form','customer-form','homestay-status','my-booking'],true)): if(in_array($page,['customers','customer-detail','customer-form'],true)){require __DIR__.'/customer-management.php';}elseif(in_array($page,['bookings','profile','ai-description','homestays-admin','homestay-form','homestay-status','booking-flow','booking-history','booking-detail','availability-calendar','blocked-date-form','my-booking','promotions','pricing-rules','pricing-rule-form','promotions-public','promotion-form','payments-customer','receipts-customer','invoices-customer','payments-admin','payment-detail','refund-payment','receipt','invoice','payment-success','reviews-public','reviews-customer','reviews-admin','review-form'],true)){require __DIR__.'/live-modules.php';}else{require __DIR__.'/screens.php';} else: ?><main class="page-shell"><div class="empty-state"><h2>This page is taking a little break.</h2><a href="?">Return home</a></div><?php endif; ?>
 <footer class="site-footer"><div class="footer-brand"><a class="brand" href="?"><img class="brand-logo" src="assets/stayease-logo-transparent.png" alt="StayEase Homestay" width="96" height="76"></a><p>Thoughtful places.<br>Unforgettable stays.</p></div><div><b>EXPLORE</b><a href="?page=stays">Homestays</a><a href="?page=promotions-public">Offers</a><a href="?page=stays">Featured stays</a></div><div><b>SUPPORT</b><a href="?page=reviews-public">Guest stories</a><details class="footer-contact"><summary>Contact us</summary><div class="footer-contact-popover" role="group" aria-label="StayEase contact details"><b>StayEase contact</b><p>Email: hello@stayease.my</p><p>Facebook: StayEase Facebook</p><p>Instagram: @stayease_ig</p><p>Xiaohongshu: StayEase xhs</p><p>WhatsApp: +6018 - 8888 888</p><small>Please contact us if you need any assistance.</small></div></details><a href="?page=bookings">My bookings</a></div><div class="newsletter"><b>STAY IN THE KNOW</b><p>Private escapes, new openings and considered offers.</p><form onsubmit="event.preventDefault();this.innerHTML='<span>Thanks for staying in touch.</span>'"><input type="email" placeholder="Your email address" required><button aria-label="Subscribe">→</button></form></div><div class="footer-bottom">© 2026 StayEase Malaysia <span>StayEase school project · Payment is simulated; no money is transferred.</span></div></footer><script src="assets/app.js?v=20261203-promotion-ranges"></script></body></html>
 <?php
+// 功能：建立一张房源卡片。输入：房源、草稿、日期和人数。输出：卡片 HTML。
+// Purpose: Build one listing card. Input: listing, draft, dates and guest count. Output: card HTML.
 function stay_card(array $s, int $draftId=0, string $checkIn='', string $checkOut='', int $guests=0): string {
     $id=(int)$s['homestay_id']; $img=esc($s['image']); $name=esc($s['name']);
     // Customer listing cards show only the normalized state to avoid duplicate city/state text.

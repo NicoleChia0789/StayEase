@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.querySelectorAll('form').forEach(form=>{
     if(!form.querySelector('[required]'))return;
     form.noValidate=true;
+    // 功能：清除单一栏位的错误样式与讯息。输入：表单栏位。输出：无（更新页面显示）。
+    // Purpose: Clear one control's validation state. Input: form control. Output: none (updates the page).
     const clearValidation=control=>{
       control.removeAttribute('aria-invalid');
       control.classList.remove('is-invalid');
@@ -62,6 +64,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   const menu=document.querySelector('.menu-toggle');
   const nav=document.querySelector('.main-nav');
+  // 功能：关闭手机导航菜单。输入：无。输出：无（更新页面显示）。
+  // Purpose: Close the mobile navigation menu. Input: none. Output: none (updates the page).
   const closeMenu=()=>{
     nav?.classList.remove('open');
     menu?.setAttribute('aria-expanded','false');
@@ -89,6 +93,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const type=form.querySelector('[name=discount_type]');
     const value=form.querySelector('[name=discount_value]');
     const hint=form.querySelector('[data-discount-help]');
+    // 功能：依折扣类型更新可填写范围提示。输入：无（读取表单选择）。输出：无（更新提示）。
+    // Purpose: Update the allowed-value hint for the selected discount type. Input: none. Output: none (updates the hint).
     const updateDiscountLimit=()=>{
       const isPercent=type?.value==='Percent';
       if(value)value.max=isPercent?'100':'1000';
@@ -113,6 +119,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.querySelectorAll('[data-cancel-reason]').forEach(select=>{
     const panel=select.form?.querySelector('[data-cancel-other]');
     const input=panel?.querySelector('textarea[name="cancel_reason_other"]');
+    // 功能：切换取消原因选 Other 时的文字栏位。输入：无（读取选择值）。输出：无（更新表单状态）。
+    // Purpose: Toggle the custom cancellation-reason field. Input: none. Output: none (updates form state).
     const sync=()=>{const show=select.value==='Other';if(panel)panel.hidden=!show;if(input){input.disabled=!show;input.required=show;if(!show)input.value='';}};
     select.addEventListener('change',sync);sync();
   });
@@ -145,6 +153,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(staffToggle){
     const collapsed=localStorage.getItem('stayeaseStaffMenuCollapsed')==='true';
     document.body.classList.toggle('staff-sidebar-collapsed',collapsed);
+    // 功能：同步员工侧栏展开状态和按钮提示。输入：无（读取侧栏状态）。输出：无（更新页面）。
+    // Purpose: Sync the staff sidebar state and toggle label. Input: none. Output: none (updates the page).
     const syncStaffToggle=()=>{
       const isCollapsed=document.body.classList.contains('staff-sidebar-collapsed');
       staffToggle.setAttribute('aria-expanded',String(!isCollapsed));
@@ -172,6 +182,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const galleryImage=galleryDialog.querySelector('[data-gallery-dialog-image]');
     const galleryCount=galleryDialog.querySelector('[data-gallery-count]');
     let galleryIndex=0;
+    // 功能：显示照片图库中的指定照片。输入：照片索引。输出：无（更新图库）。
+    // Purpose: Show one photo in the gallery. Input: photo index. Output: none (updates the gallery).
     const showPhoto=index=>{
       if(!photos.length)return;
       galleryIndex=(index+photos.length)%photos.length;
@@ -181,6 +193,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       galleryCount.textContent='Photo '+(galleryIndex+1)+' of '+photos.length;
     };
     photos.forEach(photo=>{
+      // 功能：开启图库并显示当前照片。输入：无（读取照片索引）。输出：无（开启对话框）。
+      // Purpose: Open the gallery on this photo. Input: none. Output: none (opens the dialog).
       const open=()=>{showPhoto(Number(photo.dataset.galleryIndex||0));galleryDialog.showModal();};
       photo.addEventListener('click',open);
       photo.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
@@ -196,6 +210,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
   });
 
+  // 功能：计算下一日的日期文字。输入：YYYY-MM-DD 日期。输出：下一日日期文字。
+  // Purpose: Calculate the following calendar date. Input: YYYY-MM-DD date. Output: next date text.
   const nextDate=value=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return '';
     const [year,month,day]=value.split('-').map(Number);
@@ -206,6 +222,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const checkin=form.querySelector('[name="check_in"]');
     const checkout=form.querySelector('[name="check_out"]');
     if(!checkin||!checkout)return;
+    // 功能：同步入住和退房日期的最小可选日期。输入：无（读取日期栏位）。输出：无（更新栏位）。
+    // Purpose: Keep check-in and check-out minimum dates in sync. Input: none. Output: none (updates controls).
     const updateDates=()=>{
       const minimum=nextDate(checkin.value);
       if(minimum)checkout.min=minimum;
@@ -268,8 +286,14 @@ document.addEventListener('DOMContentLoaded',()=>{
 
   document.querySelectorAll('[data-ai-photo-input],[data-homestay-photo-input]').forEach(photoInput=>{
     const form=photoInput.closest('form');const preview=form?.querySelector('.ai-photo-preview');const dropzone=form?.querySelector('.ai-photo-dropzone');
+    // 功能：把档案大小显示成 MB。输入：档案大小（bytes）。输出：格式化文字。
+    // Purpose: Format a file size in MB. Input: size in bytes. Output: display text.
     const formatBytes=bytes=>`${(bytes/1024/1024).toFixed(1)} MB`;
+    // 功能：更新照片输入框并重新显示预览。输入：照片档案清单。输出：无（更新表单和预览）。
+    // Purpose: Update selected files and redraw previews. Input: file list. Output: none (updates form and preview).
     const setFiles=files=>{const transfer=new DataTransfer();files.forEach(file=>transfer.items.add(file));photoInput.files=transfer.files;render();};
+    // 功能：显示照片预览及验证错误。输入：是否正在生成 AI 描述。输出：无（更新预览区域）。
+    // Purpose: Render photo previews and validation messages. Input: AI-generation state. Output: none (updates preview area).
     const render=(generating=false)=>{
       const files=Array.from(photoInput.files||[]);const total=files.reduce((sum,file)=>sum+file.size,0);let error='';
       if(files.length>5)error='Choose up to 5 photos.';
@@ -288,6 +312,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       });if(error){const note=document.createElement('p');note.className='upload-error';note.textContent=error;preview.append(note);}}
       if(dropzone)dropzone.classList.toggle('has-files',files.length>0);
     };
+    // 功能：下载已保存照片并转成新上传照片可用的格式。输入：房源表单资料。输出：可上传的照片档案清单。
+    // Purpose: Fetch saved photos and convert them for the AI upload form. Input: listing form data. Output: uploadable files.
     const prepareSavedPhotos=async()=>{
       const homestayId=form?.querySelector('[name="homestay_id"]')?.value||'';
       const imageIds=Array.from(form?.querySelectorAll('[data-saved-photo-id]')||[]).map(photo=>photo.dataset.savedPhotoId).filter(Boolean);
@@ -347,7 +373,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     const citySelect=homestayEditor.querySelector('[data-location-city-select]');
     const otherCity=homestayEditor.querySelector('[data-city-other]');
     const otherState=homestayEditor.querySelector('[data-state-other]');
+    // 功能：依州名选择显示自订州名栏位。输入：无（读取州名栏位）。输出：无（更新页面）。
+    // Purpose: Show the custom-state field when needed. Input: none. Output: none (updates the page).
     const syncOtherState=()=>{if(!stateSelect||!otherState)return;const needsCustom=stateSelect.value==='__other';otherState.hidden=!needsCustom;otherState.required=needsCustom;};
+    // 功能：更新城市选项和目前选取的城市。输入：是否重置选择。输出：无（更新下拉选单）。
+    // Purpose: Update city choices and the current city selection. Input: reset flag. Output: none (updates the select).
     const syncCityOptions=(reset=false)=>{
       if(!stateSelect||!citySelect)return;
       const current=citySelect.value;
@@ -361,7 +391,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     stateSelect?.addEventListener('change',()=>{syncOtherState();syncCityOptions(true);});
     citySelect?.addEventListener('change',()=>syncCityOptions(false));
     syncOtherState();syncCityOptions();
+    // 功能：读取 AI 摘要中的房源栏位。输入：资料栏位名称。输出：栏位文字或占位符。
+    // Purpose: Read one listing field for the AI summary. Input: field name. Output: field text or placeholder.
     const values=key=>homestayEditor.querySelector(`[data-ai-source="${key}"]`)?.value?.trim()||'—';
+    // 功能：同步房源详情和设施到 AI 摘要区。输入：无（读取表单）。输出：无（更新摘要）。
+    // Purpose: Sync listing details and facilities into the AI summary. Input: none. Output: none (updates the summary).
     const updateAiSummary=()=>{
       const selectedCity=citySelect?.value==='__other'?(otherCity?.value?.trim()||'—'):(citySelect?.value||'—');
       const selectedState=stateSelect?.value==='__other'?(otherState?.value?.trim()||'—'):(stateSelect?.value||'—');
@@ -377,6 +411,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const panel=event.currentTarget.closest('.ai-suggestion-review');const data=panel?.querySelector('[data-ai-suggestions]');const form=event.currentTarget.closest('form');if(!data||!form)return;
     let suggestions;try{suggestions=JSON.parse(data.dataset.aiSuggestions||'{}');}catch{return;}
     [['bedrooms','bedrooms'],['bathrooms','bathrooms'],['capacity','capacity']].forEach(([key,name])=>{const field=form.querySelector(`[name="${name}"]`);const value=suggestions[key];if(field&&!field.value&&value!==null&&value!==undefined)field.value=String(value);});
+    // 功能：清除文字中的大小写和非英数字，供设施名称比对。输入：文字。输出：标准化文字。
+    // Purpose: Normalize text for facility-name matching. Input: text. Output: lowercase alphanumeric text.
     const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
     (suggestions.facilities||[]).forEach(item=>{const key=normalize(item);const match=Array.from(form.querySelectorAll('[data-ai-facility]')).find(input=>{const label=input.dataset.facilityName||input.parentElement?.querySelector('span')?.textContent;return normalize(label)===key;});if(match)match.checked=true;});
     form.querySelectorAll('[data-ai-source],[data-ai-facility]').forEach(input=>input.dispatchEvent(new Event(input.matches('[type="checkbox"]')?'change':'input',{bubbles:true})));

@@ -2,7 +2,12 @@
 // 负责把房源资料和照片送到 Gemini。 / Sends homestay details and photos to Gemini.
 declare(strict_types=1);
 
-/** Resize a validated homestay photo and return Gemini's inline image part. */
+/**
+ * 缩小并检查房源照片，整理成 Gemini 可读取的资料。
+ * Resize a validated homestay photo for Gemini.
+ * Input: one uploaded-photo array / 输入：一张上传照片的资料数组。
+ * Output: Gemini inline image data / 输出：Gemini 使用的图片资料数组。
+ */
 function stayease_resize_photo(array $file): array {
     if(($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK) throw new RuntimeException('A photo could not be uploaded.');
     if((int)($file['size']??0)<1||(int)$file['size']>5*1024*1024) throw new RuntimeException('Each photo must be 5 MB or smaller.');
@@ -28,7 +33,12 @@ function stayease_resize_photo(array $file): array {
     return ['inline_data'=>['mime_type'=>'image/jpeg','data'=>base64_encode($jpeg)]];
 }
 
-/** Generate an editable listing draft and visual suggestions; never changes the homestay record. */
+/**
+ * 根据房源资料和照片生成可编辑的描述草稿与设施建议，不直接修改房源记录。
+ * Generate an editable description draft and visible-property suggestions.
+ * Input: property, photo files, facilities, notes and tone / 输入：房源、照片、设施、备注和语气。
+ * Output: description and suggestions, or an error / 输出：描述与建议，或错误资料。
+ */
 function generate_homestay_description(array $home,array $photoFiles,string $facilitiesText,string $notes,string $tone='Friendly'): array {
     $apiKey=app_setting('GEMINI_API_KEY');
     if($apiKey==='') throw new RuntimeException('Gemini is not configured. Add the Gemini API key in the server settings, then try again.');
@@ -74,6 +84,7 @@ function generate_homestay_description(array $home,array $photoFiles,string $fac
         throw new RuntimeException('Gemini replied, but the result was incomplete. Your photos and form are kept; retry or enter the description manually.');
     }
     $description=trim((string)$result['description']);if((function_exists('mb_strlen')?mb_strlen($description):strlen($description))>5000)throw new RuntimeException('Gemini returned an oversized description. Try again or edit it manually.');
+    // 检查 AI 回传的数字是否在允许范围内。 / Keep only numeric suggestions in the allowed range.
     $count=static function($value,$minimum,$maximum){if($value===null||$value===''||!is_numeric($value))return null;$number=(float)$value;return $number>=$minimum&&$number<=$maximum?$number:null;};
     return ['description'=>$description,'bedrooms'=>$count($result['bedrooms']??null,0,255),'bathrooms'=>$count($result['bathrooms']??null,0,255),'capacity'=>$count($result['guest_capacity']??null,1,255),'facilities'=>array_slice(array_values(array_unique(array_filter(array_map(static fn($v)=>trim(strip_tags((string)$v)),(array)($result['facility_suggestions']??[]))))),0,12),'observations'=>trim(strip_tags((string)($result['observations']??'')))];
 }

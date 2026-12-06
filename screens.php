@@ -34,16 +34,26 @@ $mockScreens = [
 ];
 $totalMockScreens = array_sum(array_map('count', $mockScreens));
 
+// 功能：把页面目标转换成站内网址。输入：页面目标。输出：网址文字。
+// Purpose: Convert a screen target into an internal URL. Input: screen target. Output: URL text.
 $screenHref = static function(string $target): string {
     $parts = explode('&', $target); $page = array_shift($parts); $query = ['page'=>$page];
     foreach($parts as $part){$kv=explode('=',$part,2);$query[$kv[0]]=$kv[1]??'';}
     return '?'.http_build_query($query);
 };
+// 功能：显示示范画面的标题区。输入：标题、模块名称和说明。输出：无（输出 HTML）。
+// Purpose: Show the sample-screen heading. Input: title, module and description. Output: none (prints HTML).
 $sectionTitle = static function(string $title, string $module, string $description=''): void {
     echo '<div class="screen-title"><div><span class="eyebrow">'.esc(strtoupper($module)).'</span><h1>'.esc($title).'</h1>'.($description?'<p>'.esc($description).'</p>':'').'</div><span class="prototype-chip">UI MOCKUP · SAMPLE DATA</span></div>';
 };
+// 功能：显示示范表单栏位。输入：标签、示例值和提示。输出：无（输出 HTML）。
+// Purpose: Show a sample form field. Input: label, sample value and hint. Output: none (prints HTML).
 $label = static function(string $title, string $value, string $hint='') { echo '<label class="mock-field"><span>'.esc($title).'</span><div>'.esc($value).'</div>'.($hint?'<small>'.esc($hint).'</small>':'').'</label>'; };
+// 功能：显示示范页面链接按钮。输入：按钮文字、页面目标和样式。输出：无（输出 HTML）。
+// Purpose: Show a sample page action. Input: button text, target and style. Output: none (prints HTML).
 $action = static function(string $text, string $target, string $style='primary') use ($screenHref) { echo '<a class="mock-button '.esc($style).'" href="'.esc($screenHref($target)).'">'.esc($text).'</a>'; };
+// 功能：显示示范资料表格。输入：表头和资料列。输出：无（输出 HTML）。
+// Purpose: Show a sample data table. Input: headers and data rows. Output: none (prints HTML).
 $table = static function(array $headers, array $rows): void {
     echo '<div class="mock-table-wrap"><table class="mock-table"><thead><tr>'; foreach($headers as $h) echo '<th>'.esc($h).'</th>'; echo '</tr></thead><tbody>';
     foreach($rows as $row){echo '<tr>';foreach($row as $cell)echo '<td>'.$cell.'</td>';echo '</tr>';}
