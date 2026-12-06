@@ -345,6 +345,9 @@ FROM reviews r
 JOIN bookings b ON b.booking_id = r.booking_id
 WHERE r.status = 'Visible'
   AND r.is_demo = 0
+  AND r.comment NOT LIKE 'Rude comment removed by staff%'
+  AND r.comment NOT LIKE 'Great location in the heart of George Town%'
+  AND (b.status = 'Checked-out' OR (b.status = 'Confirmed' AND b.check_out <= CURRENT_DATE))
 GROUP BY b.homestay_id;
 
 -- =====================================================================
@@ -498,7 +501,7 @@ INSERT INTO promo_codes (promo_id, code, description, discount_type, discount_va
 (6, 'FAMILY5', 'A little extra room for family trips: 5% off.', 'Percent', 5.00, 3, 700.00, CURRENT_DATE, '2027-12-31', 100, 'Active');
 
 INSERT INTO pricing_rules (rule_id, homestay_id, rule_name, rule_type, start_date, end_date, min_nights, adjust_percent, status) VALUES
-(1, NULL, 'Weekend Rate (Fri & Sat nights)', 'Weekend', NULL, NULL, NULL, 15.00, 'Active'),
+(1, NULL, 'Weekend Rate (Sat & Sun nights)', 'Weekend', NULL, NULL, NULL, 15.00, 'Active'),
 (2, NULL, 'Year-End School Holiday', 'Seasonal', '2026-12-12', '2027-01-03', NULL, 25.00, 'Active'),
 (3, NULL, 'Chinese New Year 2027', 'Seasonal', '2027-02-05', '2027-02-09', NULL, 30.00, 'Active'),
 (4, NULL, 'Long Stay 3+ nights', 'Long Stay', NULL, NULL, 3, -10.00, 'Active'),

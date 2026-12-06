@@ -77,7 +77,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const fallback=button.dataset.fallback||'?';
     // 返回上一页，像浏览器的返回键一样撤回上一步导航。
     // Go back one history step, like the browser Back button.
-    if(window.history.length>1){window.history.back();return;}
+    const previous=document.referrer;
+    if(previous){try{if(new URL(previous).origin===window.location.origin){window.history.back();return;}}catch(error){/* Ignore malformed referrers and use the local fallback. */}}
     location.assign(fallback);
   }));
 

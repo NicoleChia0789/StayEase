@@ -14,7 +14,7 @@ $escape=static function(string $text):string{
     return str_replace(['\\','(',')'],['\\\\','\\(','\\)'],$text);
 };
 $stream="";
-$number=static fn(float $value):string=>rtrim(rtrim(number_format($value,2,'.',''), '0'),'.');
+$number=static fn(float $value):string=>number_format($value,2,'.',',');
 $rect=static function(float $x,float $y,float $w,float $h,array $fill,?array $stroke=null)use(&$stream):void{
     $stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$fill))." rg\n";
     if($stroke){$stream.=implode(' ',array_map(static fn($v)=>number_format($v,3,'.',''),$stroke))." RG\n1 w\n";}
