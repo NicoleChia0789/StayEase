@@ -28,7 +28,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const clearValidation=control=>{
       control.removeAttribute('aria-invalid');
       control.classList.remove('is-invalid');
-      control.parentElement?.querySelector(':scope > [data-validation-message]')?.remove();
+      const fieldWrap=control.parentElement?.classList.contains('password-input-wrap')?control.parentElement:control;
+      fieldWrap.parentElement?.querySelector(':scope > [data-validation-message]')?.remove();
     };
     form.addEventListener('submit',event=>{
       if(form.id==='ai-photo-form'||['generate_ai_description','add_facility','remove_staged_photo','remove_homestay_photo'].includes(event.submitter?.value))return;
@@ -45,7 +46,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         message.dataset.validationMessage='';
         message.setAttribute('role','alert');
         message.textContent=control.validity.valueMissing?'This field is required.':control.validationMessage;
-        control.insertAdjacentElement('afterend',message);
+        const fieldWrap=control.parentElement?.classList.contains('password-input-wrap')?control.parentElement:control;
+        fieldWrap.insertAdjacentElement('afterend',message);
       });
       invalid[0].focus({preventScroll:false});
     },true);

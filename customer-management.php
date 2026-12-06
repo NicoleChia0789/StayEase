@@ -31,7 +31,6 @@ if ($page==='customers') {
     }
     ?>
     <main class="module-page">
-      <div class="mock-breadcrumb"><span>Staff management</span> / Customer Management</div>
       <div class="screen-title"><div><span class="eyebrow">CUSTOMER MANAGEMENT</span><h1>Customer directory</h1><p>Search accounts, update customer details and preserve their booking history.</p></div><a class="mock-button primary" href="?page=customer-form">＋ Register customer</a></div>
       <?php if(!$pdo): ?><div class="availability-note">Customer records are unavailable because StayEase could not connect to MySQL. Start the XAMPP MySQL service and import <code>database/stayease.sql</code>.</div><?php else: ?>
       <div class="metric-row"><div><small>TOTAL CUSTOMERS</small><b><?= $counts['all'] ?></b><span>Customer accounts</span></div><div><small>ACTIVE</small><b><?= $counts['Active'] ?></b><span>Can sign in and book</span></div><div><small>INACTIVE</small><b><?= $counts['Inactive'] ?></b><span>History retained</span></div></div>

@@ -69,7 +69,7 @@ function store_homestay_photo_uploads(PDO $pdo,int $homestayId,array $photos): v
 function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
     if($homestayId<1)return ['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];
     $q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');$q->execute([$homestayId]);$paths=$q->fetchAll(PDO::FETCH_COLUMN);
-    $directory=__DIR__.'/uploads/homestays/'.$homestayId;$root=realpath($directory);
+    $projectRoot=realpath(__DIR__);
     $targetDirectory=sys_get_temp_dir().DIRECTORY_SEPARATOR.'stayease-ai-pending'.DIRECTORY_SEPARATOR.hash('sha256',session_id());
     if(!is_dir($targetDirectory)&&!mkdir($targetDirectory,0700,true)&&!is_dir($targetDirectory))throw new RuntimeException('Could not prepare saved photos for AI generation.');
     $files=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];$mimeExtensions=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];$finfo=new finfo(FILEINFO_MIME_TYPE);
@@ -90,8 +90,10 @@ function saved_homestay_ai_photos(PDO $pdo,int $homestayId): array {
             if(file_put_contents($tmp,$content)!==strlen($content)){@unlink($tmp);continue;}
             $real=$tmp;
         }else{
-            $real=realpath(__DIR__.'/'.str_replace(['/','\\'],DIRECTORY_SEPARATOR,$imagePath));
-            if(!$root||!$real||!is_file($real)||!str_starts_with(strtolower($real),strtolower($root.DIRECTORY_SEPARATOR)))continue;
+            $isAbsolutePath=preg_match('~^(?:[A-Za-z]:[\\\\/]|\\\\\\\\)~',$imagePath)||(DIRECTORY_SEPARATOR==='/'&&str_starts_with($imagePath,'/'));
+            $candidate=$isAbsolutePath?$imagePath:__DIR__.'/'.ltrim(str_replace(['/','\\'],DIRECTORY_SEPARATOR,$imagePath),DIRECTORY_SEPARATOR);
+            $real=realpath($candidate);
+            if(!$projectRoot||!$real||!is_file($real)||!str_starts_with(strtolower($real),strtolower(rtrim($projectRoot,'\\/').DIRECTORY_SEPARATOR)))continue;
             $tmp=$targetDirectory.DIRECTORY_SEPARATOR.'saved-'.bin2hex(random_bytes(10));
             if(!copy($real,$tmp))continue;
         }
@@ -217,7 +219,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 $tagIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['tags']??[])))));
                 if($tagIds){$marks=implode(',',array_fill(0,count($tagIds),'?'));$q=$pdo->prepare("SELECT tag_name FROM tags WHERE tag_id IN ($marks) ORDER BY tag_name");$q->execute($tagIds);$facilitiesText=implode(', ',array_map(static fn($tag)=>str_replace('_',' ',$tag['tag_name']),$q->fetchAll()));}
                 $_SESSION['homestay_form_values'][$id]=array_intersect_key($_POST,array_flip(['name','state','state_other','city','city_other','address','description','bedrooms','bathrooms','capacity','base_price','status','check_in_time','check_out_time','tags','extra_notes','tone']));
-                try{$stagedPhotos=stage_homestay_ai_photos($photos,$id);}catch(Throwable $e){$_SESSION['ai_description_errors'][$id]='We could not keep the uploaded photos for this draft. Please choose the photos again; your saved homestay remains unchanged.';go('?page=homestay-form'.($id?'&id='.$id:'').'#description-editor');}
+                try{$stagedPhotos=stage_homestay_ai_photos($photos,$id);}catch(Throwable $e){$_SESSION['ai_description_errors'][$id]='We could not keep the uploaded photos for this draft. Please choose the photos again; your saved homestay remains unchanged.';go('?page=homestay-form'.($id?'&id='.$id:'').'#description-editor');}$stagedPhotos=array_values(array_filter($stagedPhotos,static fn($photo)=>!empty($photo['tmp'])&&is_file($photo['tmp'])));
                 $uploadedNow=count(array_filter((array)($photos['error']??[]),static fn($error)=>(int)$error===UPLOAD_ERR_OK))>0;
                 if(!$uploadedNow&&$stagedPhotos){$photos=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];foreach($stagedPhotos as $photo){$photos['name'][]=$photo['name'];$photos['tmp_name'][]=$photo['tmp'];$photos['error'][]=UPLOAD_ERR_OK;$photos['size'][]=filesize($photo['tmp'])?:0;}}
                 elseif(!$uploadedNow&&$id){try{$photos=saved_homestay_ai_photos($pdo,$id);$savedPhotoCopies=$photos['tmp_name'];}catch(Throwable $e){$photos=['name'=>[],'tmp_name'=>[],'error'=>[],'size'=>[]];}}
