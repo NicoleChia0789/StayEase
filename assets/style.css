@@ -247,6 +247,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .booking-review-aside>div{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line);font-size:13px;}
 .booking-review-aside>div span{color:var(--text-secondary);}
 .booking-review-aside>small{display:block;margin-top:10px;color:var(--text-secondary);}
+.booking-review-main .price-breakdown-total{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:baseline;gap:6px;padding-top:9px;border-top:1px solid var(--line);text-align:right;}
+.booking-review-main .price-breakdown-total strong{padding-top:0;border-top:0;font-size:16px;}
 .review-save-draft{margin-top:12px;}
 .customer-booking-list .mock-panel{background:linear-gradient(130deg,#EEE8D9,#F5F2EB);}
 .module-page .tabs{padding:9px 12px 0;background:#EAE3D2;border:1px solid #D8D2C4;border-radius:13px 13px 0 0;gap:26px;margin:28px 0 0;}
