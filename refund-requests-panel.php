@@ -1,39 +1,43 @@
 <?php
 // 员工可在这里查看取消退款申请，并分开处理审核与退款完成状态。
 // Staff can review cancellation refunds and record approval separately from completion.
-$refundRequests=[];
-if($pdo){
-    $bookingFilter=max(0,(int)($_GET['booking_id']??0));
-    $customerFilter=max(0,(int)($_GET['customer_id']??0));
-    $query=$pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY FIELD(r.status,'Pending Approval','Approved','Rejected','Refunded','No Refund Due'),r.requested_at DESC");
+$refundRequests = [];
+if ($pdo) {
+    $bookingFilter = max(0, (int)($_GET['booking_id'] ?? 0));
+    $customerFilter = max(0, (int)($_GET['customer_id'] ?? 0));
+    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY FIELD(r.status,'Pending Approval','Approved','Rejected','Refunded','No Refund Due'),r.requested_at DESC");
     $query->execute([$bookingFilter,$bookingFilter,$customerFilter,$customerFilter]);
-    $refundRequests=$query->fetchAll();
+    $refundRequests = $query->fetchAll();
 }
 ?>
 <section class="mock-panel refund-requests-panel" id="refund-requests">
   <div class="panel-heading"><div><h2>Cancellation refund requests</h2><p>Review the policy, decide on pending requests, and record a refund only after it has been sent.</p></div></div>
   <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when check-in is at least 24 hours away. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
   <div class="refund-request-list">
-    <?php foreach($refundRequests as $request): $statusClass=strtolower(str_replace(' ','-',(string)$request['status'])); ?>
+    <?php foreach ($refundRequests as $request) :
+$statusClass = strtolower(str_replace(' ', '-', (string)$request['status'])); ?>
       <article class="refund-request-card">
         <div class="refund-request-summary">
           <div><span class="eyebrow">BOOKING #<?= (int)$request['booking_id'] ?></span><h3><?=esc($request['homestay'])?></h3><p><?=esc($request['customer'])?> · <?=esc($request['check_in'])?> – <?=esc($request['check_out'])?></p></div>
           <span class="payment-status <?=esc($statusClass)?>"><?=esc($request['status'])?></span>
         </div>
         <div class="refund-request-facts"><div><small>CANCELLATION REASON</small><p><?=nl2br(esc($request['cancellation_reason']))?></p></div><div><small>REQUESTED REFUND</small><strong><?=money_precise($request['requested_amount'])?></strong></div></div>
-        <?php if($request['decision_reason']):?><p class="refund-decision-note"><b>Staff decision:</b> <?=esc($request['decision_reason'])?></p><?php endif;?>
-        <?php if($request['status']==='Pending Approval'): ?>
+        <?php if ($request['decision_reason']) :
+?><p class="refund-decision-note"><b>Staff decision:</b> <?=esc($request['decision_reason'])?></p><?php endif;?>
+        <?php if ($request['status'] === 'Pending Approval') : ?>
           <form method="post" class="refund-request-actions"><input type="hidden" name="action" value="decide_refund_request"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
             <label class="mock-field"><span>REJECTION REASON · REQUIRED WHEN REJECTING</span><textarea name="decision_reason" rows="2" maxlength="255" placeholder="Explain why this refund is rejected"></textarea></label>
             <div class="panel-actions"><button class="mock-button primary" name="decision" value="Approved">Approve refund</button><button class="mock-button outline" name="decision" value="Rejected" data-refund-reject>Reject refund</button></div>
           </form>
-        <?php elseif($request['status']==='Approved'): ?>
+        <?php elseif ($request['status'] === 'Approved') : ?>
           <form method="post" class="refund-request-actions refund-process-form"><input type="hidden" name="action" value="record_approved_refund"><input type="hidden" name="refund_request_id" value="<?= (int)$request['refund_request_id'] ?>">
             <label class="mock-field"><span>PROCESSING NOTE</span><input name="refund_reason" maxlength="255" required placeholder="Refund sent by bank transfer / e-wallet"></label><button class="mock-button primary">Record refund processed</button>
           </form>
-        <?php elseif($request['status']==='No Refund Due'):?><p class="refund-decision-note">No staff action is needed under the cancellation policy.</p><?php endif;?>
+        <?php elseif ($request['status'] === 'No Refund Due') :
+?><p class="refund-decision-note">No staff action is needed under the cancellation policy.</p><?php endif;?>
       </article>
     <?php endforeach;?>
-    <?php if(!$refundRequests):?><div class="empty-state refund-empty"><h3>No cancellation refund requests</h3><p>Requests will appear here when a paid booking is cancelled.</p></div><?php endif;?>
+    <?php if (!$refundRequests) :
+?><div class="empty-state refund-empty"><h3>No cancellation refund requests</h3><p>Requests will appear here when a paid booking is cancelled.</p></div><?php endif;?>
   </div>
 </section>
