@@ -359,15 +359,28 @@ if($_SERVER['REQUEST_METHOD']==='GET'&&isset($_GET['ai_photo_preview'])){
     $imageId=(int)$_GET['ai_photo_preview'];$homestayId=(int)($_GET['homestay_id']??0);
     $q=$pdo->prepare('SELECT image_path FROM homestay_images WHERE image_id=? AND homestay_id=?');$q->execute([$imageId,$homestayId]);$imagePath=$q->fetchColumn();
     if(!$imagePath){http_response_code(404);exit('Saved photo not found.');}
-    $imagePath=(string)$imagePath;$bytes=false;$mime='';
+    $imagePath=(string)$imagePath;$bytes=false;$mime='';$fetchStatus=0;$fetchError='';
     if(preg_match('~^https://~i',$imagePath)){
         $parts=parse_url($imagePath);$host=strtolower((string)($parts['host']??''));$ips=($host&&!isset($parts['user'])&&!isset($parts['pass'])&&(!isset($parts['port'])||(int)$parts['port']===443))?gethostbynamel($host):[];$publicIp='';
         foreach($ips?:[] as $ip)if(filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)){$publicIp=$ip;break;}
-        if($host&&$publicIp&&function_exists('curl_init')){
+        if(!$host||!$publicIp)$fetchError='The saved photo host could not be verified.';
+        elseif(function_exists('curl_init')){
             $responseBytes='';$ch=curl_init($imagePath);
             curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>false,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_RESOLVE=>[$host.':443:'.$publicIp],CURLOPT_WRITEFUNCTION=>static function($curl,$chunk)use(&$responseBytes){if(strlen($responseBytes)+strlen($chunk)>5*1024*1024)return 0;$responseBytes.=$chunk;return strlen($chunk);}]);
-            $ok=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);$mime=strtolower(trim(explode(';',(string)curl_getinfo($ch,CURLINFO_CONTENT_TYPE))[0]));curl_close($ch);
-            if($ok!==false&&$status===200)$bytes=$responseBytes;
+            $ok=curl_exec($ch);$fetchStatus=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);$mime=strtolower(trim(explode(';',(string)curl_getinfo($ch,CURLINFO_CONTENT_TYPE))[0]));$fetchError=curl_error($ch);curl_close($ch);
+            if($ok!==false&&$fetchStatus===200)$bytes=$responseBytes;
+        }elseif(ini_get('allow_url_fopen')){
+            // Apache may not load cURL, so use HTTPS streams pinned to the validated public IP.
+            // 若 Apache 没有启用 cURL，就连到已验证的公网 IP，并继续验证原网站的 HTTPS 证书。
+            $remotePath=(string)($parts['path']??'/');if(isset($parts['query']))$remotePath.='?'.$parts['query'];
+            $context=stream_context_create(['http'=>['method'=>'GET','timeout'=>20,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Host: {$host}\r\nUser-Agent: StayEase saved-photo preview\r\nAccept: image/jpeg,image/png,image/webp,image/avif\r\nConnection: close\r\n"],'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>$host,'SNI_enabled'=>true,'SNI_server_name'=>$host]]);
+            $responseBytes=@file_get_contents('https://'.$publicIp.$remotePath,false,$context,0,5*1024*1024+1);
+            $firstHeader=(string)($http_response_header[0]??'');if(preg_match('~\s(\d{3})\s~',$firstHeader,$statusMatch))$fetchStatus=(int)$statusMatch[1];
+            foreach($http_response_header??[] as $responseHeader)if(stripos($responseHeader,'Content-Type:')===0){$mime=strtolower(trim(explode(';',trim(substr($responseHeader,13)))[0]));break;}
+            if(is_string($responseBytes)&&$fetchStatus===200&&strlen($responseBytes)<=5*1024*1024)$bytes=$responseBytes;
+            else $fetchError=$responseBytes===false?'The web server could not open the saved photo over HTTPS.':(strlen((string)$responseBytes)>5*1024*1024?'The saved photo exceeds 5 MB.':'The photo server returned HTTP '.$fetchStatus.'.');
+        }else{
+            $fetchError='The web server needs cURL or allow_url_fopen enabled to read saved photos.';
         }
     }else{
         $projectRoot=realpath(__DIR__);$candidate=__DIR__.'/'.ltrim(str_replace(['/','\\'],DIRECTORY_SEPARATOR,$imagePath),DIRECTORY_SEPARATOR);$real=realpath($candidate);
@@ -375,7 +388,14 @@ if($_SERVER['REQUEST_METHOD']==='GET'&&isset($_GET['ai_photo_preview'])){
     }
     if(is_string($bytes)&&$bytes!==''){$detectedMime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);if(is_string($detectedMime)&&$detectedMime!=='')$mime=$detectedMime;}
     $allowed=['image/avif','image/jpeg','image/png','image/webp','image/heic','image/heif'];
-    if(!is_string($bytes)||$bytes===''||strlen($bytes)>5*1024*1024||!in_array($mime,$allowed,true)){http_response_code(415);exit('This saved photo could not be prepared for AI generation.');}
+    if(!is_string($bytes)||$bytes===''||strlen($bytes)>5*1024*1024||!in_array($mime,$allowed,true)){
+        error_log('[StayEase AI photo] image_id='.$imageId.' status='.$fetchStatus.' mime='.($mime?:'unknown').' bytes='.(is_string($bytes)?strlen($bytes):0).' error='.$fetchError);
+        http_response_code(415);
+        if($fetchError!=='')exit($fetchError);
+        if($fetchStatus!==200)exit('The photo server returned HTTP '.$fetchStatus.'.');
+        if($mime!==''&&!in_array($mime,$allowed,true))exit('Unsupported saved photo format: '.$mime.'.');
+        exit('The saved photo was empty or larger than 5 MB.');
+    }
     header('Content-Type: '.$mime);header('Content-Length: '.strlen($bytes));header('Cache-Control: private, no-store');header('X-Content-Type-Options: nosniff');echo $bytes;exit;
 }
 if ($_SERVER['REQUEST_METHOD']==='POST') {
