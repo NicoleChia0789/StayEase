@@ -288,6 +288,26 @@ document.addEventListener('DOMContentLoaded',()=>{
       });if(error){const note=document.createElement('p');note.className='upload-error';note.textContent=error;preview.append(note);}}
       if(dropzone)dropzone.classList.toggle('has-files',files.length>0);
     };
+    const prepareSavedPhotos=async()=>{
+      const homestayId=form?.querySelector('[name="homestay_id"]')?.value||'';
+      const imageIds=Array.from(form?.querySelectorAll('[data-saved-photo-id]')||[]).map(photo=>photo.dataset.savedPhotoId).filter(Boolean);
+      if(!homestayId||!imageIds.length)throw new Error('No saved photos were found for this homestay.');
+      const files=[];
+      for(const [index,imageId] of imageIds.entries()){
+        const params=new URLSearchParams({ai_photo_preview:imageId,homestay_id:homestayId});
+        const response=await fetch(`?${params.toString()}`,{credentials:'same-origin'});
+        if(!response.ok)throw new Error(await response.text()||'A saved photo could not be opened.');
+        const source=await createImageBitmap(await response.blob());
+        const scale=Math.min(1,1280/Math.max(source.width,source.height));
+        const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+        const context=canvas.getContext('2d');if(!context){source.close();throw new Error('This browser could not prepare a saved photo.');}
+        context.drawImage(source,0,0,canvas.width,canvas.height);source.close();
+        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.86));
+        if(!jpeg)throw new Error('This browser could not convert a saved photo.');
+        files.push(new File([jpeg],`saved-homestay-photo-${index+1}.jpg`,{type:'image/jpeg'}));
+      }
+      return files;
+    };
     photoInput.addEventListener('change',render);
     if(dropzone){['dragenter','dragover'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.add('is-dragging');}));['dragleave','drop'].forEach(type=>dropzone.addEventListener(type,event=>{event.preventDefault();dropzone.classList.remove('is-dragging');}));dropzone.addEventListener('drop',event=>setFiles(Array.from(event.dataTransfer?.files||[])));}
     form?.addEventListener('submit',event=>{
@@ -295,6 +315,25 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(form.hasAttribute('data-homestay-editor')){const actionField=form.querySelector('input[type="hidden"][name="action"]');if(actionField)actionField.value=submitter?.value||'save_homestay';}
       if(removingSavedPhoto){const idField=form.querySelector('[data-photo-remove-id]');if(idField){idField.value=submitter.dataset.imageId||'';idField.disabled=false;}}
       if(addingFacility||removingStagedPhoto||removingSavedPhoto)return;
+      const reuseSavedField=form.querySelector('[data-ai-reused-saved-photos]');
+      if(generating&&photoInput.hasAttribute('data-homestay-photo-input')&&!photoInput.files?.length&&Number(photoInput.dataset.savedCount||0)>0&&reuseSavedField&&!reuseSavedField.value){
+        event.preventDefault();
+        if(form.dataset.preparingSavedPhotos==='true')return;
+        form.dataset.preparingSavedPhotos='true';
+        const originalText=submitter?.textContent||'Generate description & suggestions';const status=form.querySelector('.ai-generator-status');if(status)status.textContent='Preparing your saved photos for AI…';
+        if(submitter){submitter.disabled=true;submitter.textContent='Preparing saved photos…';}
+        prepareSavedPhotos().then(files=>{
+          setFiles(files);reuseSavedField.value='1';form.dataset.preparingSavedPhotos='false';
+          if(status)status.textContent='Saved photos are ready. Generating your description…';
+          if(submitter){submitter.disabled=false;submitter.textContent=originalText;}
+          form.requestSubmit(submitter||undefined);
+        }).catch(error=>{
+          form.dataset.preparingSavedPhotos='false';
+          if(status)status.textContent='Saved photos could not be prepared. '+(error?.message||'Try again or upload JPG, PNG or WebP photos.');
+          if(submitter){submitter.disabled=false;submitter.textContent=originalText;}
+        });
+        return;
+      }
       if(generating&&!photoInput.checkValidity()){event.preventDefault();photoInput.reportValidity();return;}
       const descriptionField=form.querySelector('[name="description"]');if(generating&&descriptionField)descriptionField.required=false;
       if(generating){if(submitter){submitter.disabled=true;submitter.textContent='Generating description and suggestions…';}return;}
