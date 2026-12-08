@@ -48,17 +48,16 @@
 
 ## 图片与标志
 
-- `assets/stayease-logo-transparent.png`、`assets/stayease-logo.png`、`assets/stayease-logo-new.png`：品牌标志的不同版本；页面主要使用透明底版本。
+- `assets/stayease-logo-transparent.png`：网站各页面使用的品牌标志。
 - `assets/homestay-placeholder.svg`：房源没有可用照片时显示的占位图。
 - `uploads/homestays/`：房源照片。页面和数据库会用到这些路径，打包时要保留整个目录。
 
 ## 数据库文件
 
-- `database/stayease.sql`：主要建库脚本，创建表和关系并放入基础演示数据。
-- `database/upgrade-booking-receipt-review-rules.sql`：给已经建立的旧数据库使用的一次性升级脚本，增加房源入住/退房时间、退款和评价审核记录表。全新安装不要重复导入此升级脚本。
-- `database/curate-verified-homestays.sql`：把现有示范房源更新成当前精选房源资料。按照 README 的全新安装步骤，在导入主 SQL 后再导入这份脚本。
+- `database/stayease.sql`：XAMPP / MariaDB 的主要建库脚本，创建表、关系和基础演示资料。
+- `database/curate-verified-homestays.sql`：在主 SQL 导入后执行，把房源资料整理为当前精选房源。全新安装需要这两个文件。
 - `database/stayease-current-schema-for-erd.sql`：给 ERD / data dictionary 使用的结构参考，不带完整演示资料。它不是用来替代主安装脚本的。
-- 其余 `database/*.sql`：过去为已建立数据库准备的单次升级或资料更新脚本。全新安装通常不需要逐一导入；保留在开发档案中可供升级旧数据库时参考。不要把所有升级脚本一起导入新数据库。
+- `database/stayease-supabase-schema.sql`：Supabase / PostgreSQL 的替代数据库结构；只有迁移到 Supabase 时才使用，不要导入 MariaDB。
 - `payment_refund_log`（在主 SQL 中建立）：保存每次退款的金额、原因、员工及时间；原 `payments` 记录继续保留原付款金额和累计退款金额。
 
 ## 其他项目文件
@@ -69,14 +68,13 @@
 - `.gitignore`：说明哪些本机资料不应进入 Git，例如 `.env`。
 - `.htaccess`：Apache 的目录访问规则，也会阻止浏览器直接读取 `.env`。
 - `.env`：本机数据库或 Gemini 设置。它不应发给队友或放进作业 ZIP；他们可以按自己的电脑设置环境。
-- `index.php.txt`：旧的文字示例，不是网站入口，不需要放进提交 ZIP。
-- `New folder/`：空的本机文件夹，不属于 Git 追踪文件，也不需要打包。
+- `.git/`：Git 版本记录，不需要放进提交 ZIP。
 
 ## 给老师的 ZIP 建议
 
-ZIP 应包含 PHP 文件、`assets/`、`uploads/homestays/`、`database/stayease.sql`、`database/curate-verified-homestays.sql`、`README.md`、`docs/`、`.htaccess` 和 `.gitignore`。不包含 `.git/`、`.env`、`index.php.txt` 或空的 `New folder/`。上传前先按 README 在本机重新导入数据库并打开网站。
+ZIP 应包含 PHP 文件、`assets/`、`uploads/homestays/`、`database/stayease.sql`、`database/curate-verified-homestays.sql`、`README.md`、`docs/`、`.htaccess` 和 `.gitignore`。不包含 `.git/` 或 `.env`。上传前先按 README 在本机重新导入数据库并打开网站。
 
-要给队友做 ERD，可另附 `stayease-current-schema-for-erd.sql`；若他们要看网站演示资料，再另外给主 SQL 和房源更新脚本。导入前先备份他们自己的数据库，SQL 脚本不会自动把两份数据库合并。
+要给队友做 ERD，可另附 `stayease-current-schema-for-erd.sql`；若他们要运行网站演示资料，就给主 SQL 和房源更新脚本。导入前先备份他们自己的数据库，SQL 脚本不会自动把两份数据库合并。
 
 ## 代码注释与简单说明
 
