@@ -1,28 +1,37 @@
 <?php
 // 顾客预订时使用的日期日历。 / Customer calendar for choosing stay dates.
 // 这些资料由主路由和数据库模块提供。 / The router and database module provide these shared values.
-global $homestays, $customers, $pdo;
+global $page, $homestays, $customers, $pdo;
+// 只把营业中的房源放进顾客可选择的日历。 / Only active homestays can be selected by customers.
 $activeHomes = array_values(array_filter($homestays, static fn($item) => $item['status'] === 'Active'));
+// 房源详情页会回到详情页；独立预订流程会回到预订步骤。 / Keep the correct page as the calendar return route.
 $calendarReturnPage = $page === 'stay' ? 'stay' : 'booking-flow';
+// 从详情页进入时读取主路由已找到的草稿。 / Reuse the draft already loaded by the router on a stay page.
 $calendarDraft = $calendarReturnPage === 'stay' ? ($activeDraft ?? null) : null;
+// 预订流程带有草稿编号时，只读取当前登入顾客自己的草稿。 / Load a draft only when it belongs to the signed-in customer.
 if ($calendarReturnPage !== 'stay' && ! empty($_GET['draft']) && current_user() && current_user()['role'] === 'User' && $pdo) {
     $draftQuery = $pdo->prepare('SELECT * FROM booking_drafts WHERE draft_id=? AND user_id=?');
     $draftQuery->execute([(int) $_GET['draft'], current_user()['user_id']]);
     $calendarDraft = $draftQuery->fetch() ?: null;
 }
+// 按当前页面、草稿或第一个可用房源决定正在查看的房源。 / Choose the property from the page, draft or first active listing.
 $calendarHomeId = $calendarReturnPage === 'stay' ? (int) ($stay['homestay_id'] ?? $_GET['id'] ?? 0) : (int) ($_GET['homestay_id'] ?? $calendarDraft['homestay_id'] ?? ($activeHomes[0]['homestay_id'] ?? 0));
 $calendarHome = null;
+// 在可用房源清单中找到选中的房源资料。 / Find the selected property in the active listing list.
 foreach ($activeHomes as $item)
     if ((int) $item['homestay_id'] === $calendarHomeId) {
     $calendarHome = $item;
     break;
     }
+// 保留网址中的日期；若没有日期，就尝试还原草稿日期。 / Restore dates from the URL or saved draft.
 $requestedIn = $_GET['check_in'] ?? ($calendarDraft['check_in'] ?? '');
 $requestedOut = $_GET['check_out'] ?? ($calendarDraft['check_out'] ?? '');
+// 根据入住日期选月份，并拒绝格式错误的月份参数。 / Select the month and replace invalid month values.
 $calendarMonth = $_GET['month'] ?? (preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedIn) ? substr($requestedIn, 0, 7) : date('Y-m'));
 if (! preg_match('/^\d{4}-\d{2}$/', $calendarMonth))
     $calendarMonth = date('Y-m');
 $calendarFirst = strtotime($calendarMonth . '-01');
+// 计算当前月份的日历范围和前后月份入口。 / Calculate the month range and navigation dates.
 $calendarStart = date('Y-m-01', $calendarFirst);
 $calendarNext = date('Y-m-01', strtotime('+1 month', $calendarFirst));
 $calendarDays = (int) date('t', $calendarFirst);
@@ -30,8 +39,10 @@ $calendarOffset = (int) date('N', $calendarFirst) - 1;
 $calendarGridStart = date('Y-m-d', strtotime('-' . $calendarOffset . ' days', $calendarFirst));
 $calendarGridCount = (int) (ceil(($calendarOffset + $calendarDays) / 7) * 7);
 $calendarGridEnd = date('Y-m-d', strtotime('+' . $calendarGridCount . ' days', strtotime($calendarGridStart)));
+// 先准备空清单，避免没有数据库或房源时出现未定义资料。 / Start with empty result lists when no database is available.
 $calendarBookings = [];
 $calendarBlocks = [];
+// 查询日历范围内的预订、封锁日期和有效价格规则。 / Load reservations, blocked dates and active pricing rules for this month.
 if ($pdo && $calendarHomeId) {
     $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
     $q->execute([$calendarHomeId, $calendarGridEnd, $calendarGridStart]);
@@ -43,13 +54,16 @@ if ($pdo && $calendarHomeId) {
     $q->execute([$calendarHomeId]);
     $calendarPricingRules = $q->fetchAll();
 }
+// 没有价格规则时使用空清单，后续循环仍可正常执行。 / Use an empty list when no pricing rules were found.
 $calendarPricingRules = $calendarPricingRules ?? [];
+// 确保人数至少为一位，并设置日历结果的初始状态。 / Set a valid guest count and default result values.
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
 $availabilityChecked = false;
 $stayDatesAvailable = null;
 $calendarQuote = null;
 $calendarInputMessages = [];
 $calendarDateFormatsValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedIn) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedOut);
+// 把缺少房源、人数过多或日期错误转换成顾客看得懂的提示。 / Turn invalid selections into readable messages.
 if ($calendarDraft && ! $calendarHome)
     $calendarInputMessages[] = 'The homestay saved in this draft is no longer available. Your draft is kept; choose another active homestay to continue.';
 if ($calendarHome && $calendarGuestCount > (int) $calendarHome['capacity'])
@@ -60,6 +74,7 @@ elseif ($calendarDateFormatsValid && $requestedIn < date('Y-m-d'))
     $calendarInputMessages[] = 'The saved check-in date has passed. Select new dates to continue.';
 elseif ($calendarDateFormatsValid && $requestedOut <= $requestedIn)
     $calendarInputMessages[] = 'Check-out must be later than check-in.';
+// 只有资料齐全且有效时，才检查日期冲突并计算价格。 / Check availability and price only after all inputs are valid.
 if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
     $availabilityChecked = true;
     $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
@@ -69,6 +84,7 @@ if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $re
     $q->execute([$calendarHomeId, $requestedOut, $requestedIn]);
     $blocked = (int) $q->fetchColumn();
     $stayDatesAvailable = $reserved + $blocked === 0;
+    // 按每晚房价规则累加总价，再计算长住折扣。 / Add nightly rates and calculate any long-stay discount.
     if ($calendarHome) {
         $nights = (int) ((strtotime($requestedOut) - strtotime($requestedIn)) / 86400);
         $roomTotal = 0.0;
@@ -112,6 +128,7 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
 };
 ?>
 <section class="mock-panel customer-calendar-panel">
+  <!-- 预订流程显示完整搜索表单；详情页已经知道房源，可直接显示日历。 / The booking flow shows the search form; the detail page already has its property. -->
   <?php if ($calendarReturnPage !== 'stay') :
       ?><form class="calendar-search-form" method="get" action="">
     <input type="hidden" name="page" value="booking-flow"><input type="hidden" name="month" value="<?= esc($calendarMonth)?>"><input type="hidden" name="draft" value="<?= (int) ($calendarDraft['draft_id'] ?? 0)?>"><input type="hidden" name="promo_code" value="<?= esc($_GET['promo_code'] ?? $calendarDraft['promo_code'] ?? '')?>"><input type="hidden" name="special_requests" value="<?= esc($_GET['special_requests'] ?? $calendarDraft['special_requests'] ?? '')?>">
@@ -123,16 +140,19 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
     <button class="mock-button primary" type="submit">Check availability</button>
   </form><?php else :
       ?><div class="calendar-property-summary"><b><?= esc($calendarHome['name'] ?? 'Homestay')?></b><span><?= esc(($calendarHome['city'] ?? '') . ', ' . ($calendarHome['state'] ?? ''))?></span></div><form class="calendar-search-form customer-stay-search" method="get"><input type="hidden" name="page" value="stay"><input type="hidden" name="id" value="<?= $calendarHomeId?>"><input type="hidden" name="month" value="<?= esc($calendarMonth)?>"><label class="mock-field"><span>CHECK-IN</span><input name="check_in" type="date" min="<?= date('Y-m-d')?>" value="<?= esc($requestedIn)?>" required></label><label class="mock-field"><span>CHECK-OUT</span><input name="check_out" type="date" min="<?= date('Y-m-d', strtotime('+1 day'))?>" value="<?= esc($requestedOut)?>" required></label><label class="mock-field"><span>GUESTS</span><input name="guests" type="number" min="1" max="<?= (int) ($calendarHome['capacity'] ?? 1)?>" value="<?= max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2))?>" required></label><button class="mock-button primary" type="submit">Check availability</button></form><?php endif;?>
+  <!-- 先说明检查结果或输入错误，再显示日期日历。 / Show availability results or input errors before the calendar. -->
   <?php if ($availabilityChecked) :
       ?><div class="availability-result <?= $stayDatesAvailable ? 'available-result' : 'unavailable-result' ?>" role="status"><?= $stayDatesAvailable ? 'These dates are available. Continue to request this stay.' : 'These dates are not available. Choose other dates from the calendar.'?></div><?php elseif ($calendarInputMessages) :
           ?><div class="availability-result unavailable-result" role="status"><ul><?php foreach (array_unique($calendarInputMessages) as $message) :
               ?><li><?= esc($message)?></li><?php endforeach;?></ul><?php if ($calendarDraft && ! $calendarHome) :
                   ?><a class="button button-dark" href="?page=stays&amp;draft=<?= (int) $calendarDraft['draft_id']?>">Choose another homestay</a><?php endif;?></div><?php endif;?>
+  <!-- 有可预订房源时显示月份导航和日历。 / Show month navigation and dates for the selected property. -->
   <?php if ($calendarHome) :?>
   <div class="customer-calendar-toolbar"><a class="mock-button outline" href="<?= esc($monthLink(date('Y-m', strtotime('-1 month', $calendarFirst))))?>" aria-label="Previous month">‹ Previous</a><h3><?= esc(date('F Y', $calendarFirst))?></h3><a class="mock-button outline" href="<?= esc($monthLink(date('Y-m', strtotime('+1 month', $calendarFirst))))?>" aria-label="Next month">Next ›</a></div>
   <p class="calendar-selection-note" data-calendar-selection-note role="status" aria-live="polite"><?php if ($requestedIn && $requestedOut && $requestedOut > $requestedIn) :
       ?>Selected stay: <?= esc(date('j M', strtotime($requestedIn)))?> – <?= esc(date('j M Y', strtotime($requestedOut)))?>.<?php else :
           ?>Select a check-in and check-out date to see an estimate.<?php endif;?></p>
+  <!-- 日历先列星期，再逐日显示价格和可订状态。 / Render weekdays, then each date with its price and availability. -->
   <div class="calendar-grid customer-calendar-grid" aria-label="Availability for <?= esc($calendarHome['name'])?>">
     <?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday) :
         ?><div class="calendar-day head"><?= esc($weekday)?></div><?php endforeach;?>
@@ -176,9 +196,11 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
   <?php else :
       ?><p class="empty-hint">There are no active homestays available to book.</p><?php endif;?>
 </section>
+<!-- 只有顾客选到可订日期后，才显示保存草稿和继续预订。 / Show draft and continue actions only for an available customer stay. -->
 <?php if ($availabilityChecked && $stayDatesAvailable && current_user() && in_array(current_user()['role'], ['User', 'Customer'], true)) :
     $guestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
     $reviewParams = ['page' => 'booking-flow', 'step' => 'review', 'homestay_id' => $calendarHomeId, 'check_in' => $requestedIn, 'check_out' => $requestedOut, 'guests' => $guestCount, 'draft' => (int) ($calendarDraft['draft_id'] ?? 0), 'promo_code' => $_GET['promo_code'] ?? $calendarDraft['promo_code'] ?? '', 'special_requests' => $_GET['special_requests'] ?? $calendarDraft['special_requests'] ?? ''];?><div class="customer-calendar-actions"><form method="post"><input type="hidden" name="action" value="save_draft"><input type="hidden" name="draft_id" value="<?= (int) ($calendarDraft['draft_id'] ?? 0)?>"><input type="hidden" name="homestay_id" value="<?= $calendarHomeId?>"><input type="hidden" name="check_in" value="<?= esc($requestedIn)?>"><input type="hidden" name="check_out" value="<?= esc($requestedOut)?>"><input type="hidden" name="guests" value="<?= $guestCount?>"><input type="hidden" name="promo_code" value="<?= esc($reviewParams['promo_code'])?>"><input type="hidden" name="special_requests" value="<?= esc($reviewParams['special_requests'])?>"><button class="mock-button outline" type="submit">Save as draft</button></form><a class="mock-button primary" href="?<?= esc(http_build_query($reviewParams))?>">Continue booking <span aria-hidden="true">→</span></a></div><?php endif;?>
+<!-- 员工代客预订时，可在日期可订后选择顾客并建立订单。 / Staff can create a booking for a customer after dates are available. -->
 <?php if ($calendarReturnPage !== 'stay' && $availabilityChecked && $stayDatesAvailable && current_user() && current_user()['role'] === 'Staff') :
         ?><form class="mock-panel form-narrow customer-form booking-request-form" method="post"><input type="hidden" name="action" value="create_booking"><input type="hidden" name="homestay_id" value="<?= $calendarHomeId?>"><input type="hidden" name="check_in" value="<?= esc($requestedIn)?>"><input type="hidden" name="check_out" value="<?= esc($requestedOut)?>"><label class="mock-field"><span>GUEST ACCOUNT</span><select name="customer_id" required><option value="">Select customer</option><?php foreach ($customers as $c) :
             ?><option value="<?= (int) $c['user_id']?>"><?= esc($c['full_name'] . ' · ' . $c['email'])?></option><?php endforeach;?></select></label><button class="mock-button primary" type="submit">Create booking</button></form><?php endif;?>

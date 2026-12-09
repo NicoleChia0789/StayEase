@@ -402,12 +402,17 @@ unset($_SESSION['promotion_form_old']);
                                                                                                                                             ?><a class="mock-button outline" href="?<?= esc(http_build_query(array_merge($_GET, ['p' => $bookingPage - 1])))?>">Previous</a><?php endif;?><?php if ($bookingPage < $bookingPages) :
                                                                                                                                                 ?><a class="mock-button outline" href="?<?= esc(http_build_query(array_merge($_GET, ['p' => $bookingPage + 1])))?>">Next</a><?php endif;?></div></div></section>
 <?php elseif (in_array($page, ['booking-detail', 'my-booking'], true)) : ?>
-<?php if ($liveBooking) {
+<?php
+// 没找到订单或照片时先用通用占位图。 / Start with the placeholder in case the booking or photo is missing.
+$bookingDetailImage = 'assets/homestay-placeholder.svg';
+if ($liveBooking) {
+    // 计算顾客实际看到的订单状态。 / Determine the booking status shown to the customer.
     $bookingDisplayStatus = $liveBooking['status'];
     if ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_out'] <= date('Y-m-d') && (float) $liveBooking['paid_total'] >= (float) $liveBooking['total_price'])
         $bookingDisplayStatus = 'Completed';
     elseif ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_in'] <= date('Y-m-d') && $liveBooking['check_out'] > date('Y-m-d'))
         $bookingDisplayStatus = 'In progress';
+    // 读取房源照片；找不到本地文件时保留占位图。 / Use the property photo when its file is available.
     $bookingDetailImage = (string) ($liveBooking['homestay_image'] ?? '');
     if (! preg_match('~^https?://~i', $bookingDetailImage) && ! is_file(__DIR__ . '/' . ltrim($bookingDetailImage, '/')))
         $bookingDetailImage = 'assets/homestay-placeholder.svg';

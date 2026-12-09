@@ -1,11 +1,15 @@
 <?php
 // 房源搜索结果及筛选选项。 / Homestay search results and filters.
-// 搜索资料由 index.php 准备。 / index.php prepares the shared search values.
+// 搜索资料和筛选结果由 index.php 准备。 / index.php prepares the search values and filtered listings.
 global $locationOptions, $pdo, $location, $checkIn, $checkOut, $search,
-    $facilityFilters, $guestFilter, $budgetChoice, $maxPrice, $sortOrder, $filtered;
+    $facilityFilters, $guestFilter, $budgetChoice, $maxPrice, $sortOrder,
+    $filtered, $facilityCounts;
+// 把州名作为筛选框的地点选项。 / Use state names as the location choices.
 $destinations = $locationOptions;
+// 若主路由未准备设施清单，就从数据库建立一份。 / Load facility choices if the router did not provide them.
 $facilityOptions = $facilityOptions ?? stay_facility_options($pdo ?? null);
 ?>
+<!-- 搜索表单把地点、日期、人数、预算和设施送回房源筛选流程。 / Send all chosen filters back to the listing route. -->
 <main class="stay-search-page">
   <?php if (! empty($_GET['draft']) && current_user() && current_user()['role'] === 'User' && $pdo) :
       $draftLookup = $pdo->prepare('SELECT d.draft_id,h.name,h.status FROM booking_drafts d JOIN homestays h ON h.homestay_id=d.homestay_id WHERE d.draft_id=? AND d.user_id=?');
@@ -33,12 +37,14 @@ $facilityOptions = $facilityOptions ?? stay_facility_options($pdo ?? null);
       <label class="filter-control"><span>BUDGET PER NIGHT</span><select name="budget"><option value="0" <?= $maxPrice === 0 ? 'selected' : ''?>>Any budget</option><?php foreach ([300, 500, 800, 1000, 1400, 2000] as $amount) :
           ?><option value="<?= $amount?>" <?= $maxPrice === $amount ? 'selected' : ''?>>Up to RM <?= number_format($amount)?></option><?php endforeach;?><option value="above-2000" <?= ($_GET['budget'] ?? '') === 'above-2000' ? 'selected' : ''?>>Above RM 2,000</option></select></label>
     </div>
+    <!-- 显示符合前面条件的设施数量；没有房源的选项会禁用。 / Show matching facility counts and disable unavailable choices. -->
     <fieldset class="facility-filter"><legend>FACILITIES & STYLE</legend><p class="facility-filter-hint">Options below are based on homes matching your location, dates, guests and budget. Select one or more to narrow the results.</p><div class="facility-options"><?php foreach ($facilityCounts as $value => $matchCount) :
         $label = $facilityLabels[$value] ?? ucwords(str_replace('_', ' ', $value));
         $checked = in_array($value, $facilityFilters, true);?><label class="facility-chip<?= $matchCount === 0 ? ' is-unavailable' : ''?>"><input type="checkbox" name="facilities[]" value="<?= esc($value)?>" <?= $checked ? 'checked' : ''?> <?= $matchCount === 0 && ! $checked ? 'disabled' : ''?>><span><?= esc($label)?><small><?= $matchCount?></small></span></label><?php endforeach;?><?php if (! $facilityCounts) :
             ?><p class="facility-empty-hint">No facilities are listed for the current search. Adjust your search or clear filters.</p><?php endif;?></div></fieldset>
     <div class="search-panel-footer"><p><span aria-hidden="true">✓</span> <?= count($filtered)?> homestay<?= count($filtered) === 1 ? '' : 's'?> match your search</p><button class="button button-amber" type="submit"><span aria-hidden="true">⌕</span> Search homestays</button></div>
   </form>
+  <!-- 列出符合筛选条件的房源，并保留条件以便排序。 / Show matching listings and preserve search filters when sorting. -->
   <section class="stay-results-section"><div class="section-top"><div><span class="eyebrow">THE STAYEASE COLLECTION</span><h2>Available homestays</h2></div><div class="stay-results-tools"><span class="result-count"><?= count($filtered)?> results</span><form class="stay-sort-form" method="get"><input type="hidden" name="page" value="stays"><?php foreach (['q' => $search, 'location' => $location, 'check_in' => $checkIn, 'check_out' => $checkOut, 'guests' => $guestFilter, 'budget' => $budgetChoice] as $key => $value) :
       if ((string) $value !== '') :
           ?><input type="hidden" name="<?= esc($key)?>" value="<?= esc((string) $value)?>"><?php endif;
