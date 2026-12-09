@@ -1,18 +1,30 @@
 <?php
 // 连接数据库的主要模块页面。 / Main database-backed screens for customers and staff.
+// 路由与数据库连接由 index.php 准备。 / index.php prepares the route and database connection.
+global $page, $pdo;
 $staffPages = ['homestays-admin', 'homestay-form', 'homestay-status', 'ai-description', 'booking-history', 'booking-detail', 'availability-calendar', 'blocked-date-form', 'promotions', 'promotion-form', 'pricing-rules', 'pricing-rule-form', 'payments-admin', 'refund-payment', 'reviews-admin'];
 $loginPages = ['bookings', 'profile', 'booking-flow', 'my-booking', 'payments-customer', 'payment-success', 'receipts-customer', 'invoices-customer', 'payment-detail', 'receipt', 'invoice', 'reviews-customer', 'review-form'];
 if (in_array($page, $staffPages, true) && (! current_user() || current_user()['role'] !== 'Staff')) {
-    http_response_code(403);?><main class="module-page"><div class="empty-state"><h2>Staff access only</h2><a class="button button-dark" href="?page=login">Sign in</a></div></main><?php return;}
-if (in_array($page, $loginPages, true))require_login();
-if ($page === 'invoices-customer')go('?page=receipts-customer');
-if ($page === 'invoice')go('?page=receipt&id=' . (int) ($_GET['id'] ?? 0));
+    http_response_code(403);
+    ?><main class="module-page"><div class="empty-state"><h2>Staff access only</h2><a class="button button-dark" href="?page=login">Sign in</a></div></main><?php return;
+}
+if (in_array($page, $loginPages, true))
+    require_login();
+if ($page === 'invoices-customer')
+    go('?page=receipts-customer');
+if ($page === 'invoice')
+    go('?page=receipt&id=' . (int) ($_GET['id'] ?? 0));
 if ($page === 'profile' && current_user()['role'] !== 'User') {
-    http_response_code(403);?><main class="module-page"><div class="empty-state"><h2>Customer profile only</h2><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;}
+    http_response_code(403);
+    ?><main class="module-page"><div class="empty-state"><h2>Customer profile only</h2><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;
+}
 if ($page === 'bookings' && current_user()['role'] !== 'User') {
-    ?><main class="module-page"><div class="empty-state"><h2>Sign in with your customer account</h2><p>Your staff account does not have customer booking history.</p><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;}
+    ?><main class="module-page"><div class="empty-state"><h2>Sign in with your customer account</h2><p>Your staff account does not have customer booking history.</p><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;
+}
 if ($page === 'receipts-customer' && current_user()['role'] !== 'User') {
-    http_response_code(403);?><main class="module-page"><div class="empty-state"><h2>Customer receipts only</h2><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;}
+    http_response_code(403);
+    ?><main class="module-page"><div class="empty-state"><h2>Customer receipts only</h2><a class="button button-dark" href="?page=customers">Return to staff workspace</a></div></main><?php return;
+}
 $homestays = [];
 $customers = [];
 $promos = [];
@@ -23,7 +35,8 @@ if ($pdo) {
     $customers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
     $paymentCustomers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' ORDER BY full_name")->fetchAll();
     $homestayFilterOptions = $pdo->query("SELECT homestay_id,name FROM homestays WHERE name NOT LIKE 'Sample property %' ORDER BY name")->fetchAll();
-    $promos = $pdo->query('SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>\'Cancelled\') used FROM promo_codes p ORDER BY p.created_at DESC')->fetchAll();}
+    $promos = $pdo->query('SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>\'Cancelled\') used FROM promo_codes p ORDER BY p.created_at DESC')->fetchAll();
+}
 $id = (int) ($_GET['id'] ?? 0);
 $liveBooking = null;
 $livePayment = null;
@@ -34,18 +47,21 @@ $paymentSuccess = null;
 if ($pdo && $id && $page === 'payment-success') {
     $q = $pdo->prepare("SELECT p.payment_id,p.amount,p.reference_no,p.payment_method,p.paid_at,b.booking_id,b.user_id,b.status booking_status,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE p.payment_id=? AND (b.user_id=? OR ?)");
     $q->execute([$id, current_user()['user_id'], current_user()['role'] === 'Staff']);
-    $paymentSuccess = $q->fetch() ?: null;}
+    $paymentSuccess = $q->fetch() ?: null;
+}
 if ($pdo && $id) {
     if (in_array($page, ['booking-detail', 'my-booking'], true)) {
         $q = $pdo->prepare("SELECT b.*,u.full_name customer,u.email,u.phone customer_phone,h.name homestay,h.city,h.state,h.address,h.check_in_time,h.check_out_time,(SELECT image_path FROM homestay_images hi WHERE hi.homestay_id=h.homestay_id ORDER BY hi.is_cover DESC,hi.sort_order LIMIT 1) homestay_image,p.code promo,(SELECT COALESCE(SUM(pay.amount-pay.refund_amount),0) FROM payments pay WHERE pay.booking_id=b.booking_id AND pay.status IN ('Paid','Partially Refunded')) paid_total,(SELECT COUNT(*) FROM payments pay2 WHERE pay2.booking_id=b.booking_id AND pay2.status IN ('Paid','Partially Refunded','Refunded')) completed_payment_count,(SELECT MAX(pay3.payment_id) FROM payments pay3 WHERE pay3.booking_id=b.booking_id AND pay3.status IN ('Paid','Partially Refunded','Refunded')) latest_payment_id,(SELECT COUNT(*) FROM payments pay4 WHERE pay4.booking_id=b.booking_id AND pay4.status='Pending') pending_payment_count,(SELECT MAX(pay5.payment_id) FROM payments pay5 WHERE pay5.booking_id=b.booking_id AND pay5.status='Pending') latest_pending_payment_id FROM bookings b JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id LEFT JOIN promo_codes p ON p.promo_id=b.promo_id WHERE b.booking_id=?");
         $q->execute([$id]);
         $liveBooking = $q->fetch() ?: null;
-        if ($liveBooking && $page === 'my-booking' && current_user()['role'] !== 'Staff' && (int) $liveBooking['user_id'] !== (int) current_user()['user_id'])$liveBooking = null;
+        if ($liveBooking && $page === 'my-booking' && current_user()['role'] !== 'Staff' && (int) $liveBooking['user_id'] !== (int) current_user()['user_id'])
+            $liveBooking = null;
         if ($liveBooking) {
             $refundQuery = $pdo->prepare('SELECT status,requested_amount,decision_reason FROM booking_refund_requests WHERE booking_id=?');
             $refundQuery->execute([$id]);
             $liveBooking['refund_request'] = $refundQuery->fetch() ?: null;
-        }}if (in_array($page, ['payment-detail', 'refund-payment', 'receipt', 'invoice'], true)) {
+        }
+    }if (in_array($page, ['payment-detail', 'refund-payment', 'receipt', 'invoice'], true)) {
             $q = $pdo->prepare('SELECT p.*,b.user_id,b.status booking_status,b.total_price,b.room_total,b.rule_discount,b.promo_discount,b.booking_id,b.check_in,b.check_out,b.guests,u.full_name customer,u.email,u.phone customer_phone,h.name homestay,(SELECT image_path FROM homestay_images hi WHERE hi.homestay_id=h.homestay_id ORDER BY hi.is_cover DESC,hi.sort_order LIMIT 1) homestay_image,h.address,h.check_in_time,h.check_out_time FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE p.payment_id=? AND (b.user_id=? OR ?)');
             $q->execute([$id, current_user()['user_id'], current_user()['role'] === 'Staff']);
             $livePayment = $q->fetch() ?: null;
@@ -53,7 +69,8 @@ if ($pdo && $id) {
                 $rq = $pdo->prepare('SELECT l.*,u.full_name staff_name FROM payment_refund_log l JOIN users u ON u.user_id=l.staff_id WHERE l.payment_id=? ORDER BY l.created_at,l.refund_id');
                 $rq->execute([$id]);
                 $refundHistory = $rq->fetchAll();
-            }}if ($page === 'promotion-form') {
+            }
+        }if ($page === 'promotion-form') {
                 $q = $pdo->prepare('SELECT * FROM promo_codes WHERE promo_id=?');
                 $q->execute([$id]);
                 $livePromo = $q->fetch() ?: null;
@@ -64,7 +81,9 @@ if ($pdo && $id) {
             }if (in_array($page, ['homestay-form', 'homestay-status', 'ai-description'], true)) {
                 $q = $pdo->prepare('SELECT h.*,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image FROM homestays h WHERE homestay_id=?');
                 $q->execute([$id]);
-                $liveHomestay = $q->fetch() ?: null;}}
+                $liveHomestay = $q->fetch() ?: null;
+            }
+}
 ?>
 <?php
 $promotionErrors = $_SESSION['promotion_form_errors'] ?? [];
@@ -85,7 +104,8 @@ unset($_SESSION['promotion_form_old']);
     $profile = null;
     if ($q) {
         $q->execute([current_user()['user_id']]);
-        $profile = $q->fetch();}
+        $profile = $q->fetch();
+    }
     ?>
 <div class="screen-title profile-page-title"><div><span class="eyebrow">STAYEASE MEMBER</span><h1><?= esc(explode(' ', trim($profile['full_name'] ?? 'Member'))[0])?>’s profile</h1><p>Personal details, password and account controls.</p></div></div>
 <?php if ($profile) :
@@ -100,7 +120,8 @@ unset($_SESSION['promotion_form_old']);
 <section class="homestay-manager-list" aria-label="Homestay listings">
 <?php foreach ($homestays as $h) :
     $managerImage = (string) ($h['image'] ?? '');
-    if (! preg_match('~^https?://~i', $managerImage) && ! is_file(__DIR__ . '/' . ltrim($managerImage, '/')))$managerImage = 'assets/homestay-placeholder.svg';?><article class="homestay-manager-card"><a class="manager-card-photo" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>"><img src="<?= esc($managerImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($h['name'])?> property photo"></a><div class="manager-card-name"><span class="eyebrow"><?= esc(strtoupper(stay_state_for_home($h)))?></span><h2><?= esc($h['name'])?></h2><p><?= (int) $h['bedrooms'] > 0 ? (int) $h['bedrooms'] . ' ' . ((int) $h['bedrooms'] === 1 ? 'bedroom' : 'bedrooms') : 'Studio'?> · <?= (float) $h['bathrooms']?> <?= (float) $h['bathrooms'] === 1.0 ? 'bathroom' : 'bathrooms'?> · Up to <?= (int) $h['capacity']?> guests</p></div><div class="manager-card-price"><small>PRICE / NIGHT</small><b><?= money($h['base_price'])?></b><span><?= (int) $h['review_count'] > 0 ? '★ ' . number_format((float) $h['rating'], 1) . ' · ' . (int) $h['review_count'] . ' reviews' : 'New listing'?></span></div><span class="manager-status <?= strtolower(esc($h['status']))?>"><?= esc($h['status'] === 'Active' ? 'Available' : $h['status'])?></span><div class="manager-card-actions"><a class="mock-button outline" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>">View or edit details</a><form method="post" onsubmit="return confirm('Remove this homestay? Booking and draft history will be preserved; records with history will be marked unavailable.')"><input type="hidden" name="action" value="delete_homestay"><input type="hidden" name="homestay_id" value="<?= (int) $h['homestay_id']?>"><button type="submit" class="mock-button danger">Remove homestay</button></form></div></article><?php endforeach;?>
+    if (! preg_match('~^https?://~i', $managerImage) && ! is_file(__DIR__ . '/' . ltrim($managerImage, '/')))
+        $managerImage = 'assets/homestay-placeholder.svg';?><article class="homestay-manager-card"><a class="manager-card-photo" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>"><img src="<?= esc($managerImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($h['name'])?> property photo"></a><div class="manager-card-name"><span class="eyebrow"><?= esc(strtoupper(stay_state_for_home($h)))?></span><h2><?= esc($h['name'])?></h2><p><?= (int) $h['bedrooms'] > 0 ? (int) $h['bedrooms'] . ' ' . ((int) $h['bedrooms'] === 1 ? 'bedroom' : 'bedrooms') : 'Studio'?> · <?= (float) $h['bathrooms']?> <?= (float) $h['bathrooms'] === 1.0 ? 'bathroom' : 'bathrooms'?> · Up to <?= (int) $h['capacity']?> guests</p></div><div class="manager-card-price"><small>PRICE / NIGHT</small><b><?= money($h['base_price'])?></b><span><?= (int) $h['review_count'] > 0 ? '★ ' . number_format((float) $h['rating'], 1) . ' · ' . (int) $h['review_count'] . ' reviews' : 'New listing'?></span></div><span class="manager-status <?= strtolower(esc($h['status']))?>"><?= esc($h['status'] === 'Active' ? 'Available' : $h['status'])?></span><div class="manager-card-actions"><a class="mock-button outline" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>">View or edit details</a><form method="post" onsubmit="return confirm('Remove this homestay? Booking and draft history will be preserved; records with history will be marked unavailable.')"><input type="hidden" name="action" value="delete_homestay"><input type="hidden" name="homestay_id" value="<?= (int) $h['homestay_id']?>"><button type="submit" class="mock-button danger">Remove homestay</button></form></div></article><?php endforeach;?>
 <?php if (! $homestays) :
         ?><div class="empty-state"><h2>No homestays yet</h2><a class="mock-button primary" href="?page=homestay-form">＋ Add your first homestay</a></div><?php endif;?></section>
 <?php elseif ($page === 'homestay-form') :
@@ -133,8 +154,10 @@ unset($_SESSION['promotion_form_old']);
             $q = $pdo->prepare('SELECT tag_id FROM homestay_tags WHERE homestay_id=?');
             $q->execute([$formId]);
             $selectedTags = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-        }if (isset($formValues['tags']))$selectedTags = array_map('intval', (array) $formValues['tags']);
-        $tagChoices = $pdo->query('SELECT DISTINCT t.tag_id,t.tag_name FROM tags t LEFT JOIN homestay_tags ht ON ht.tag_id=t.tag_id WHERE ht.homestay_id IS NOT NULL OR t.is_custom=1 ORDER BY t.tag_name')->fetchAll();}
+        }if (isset($formValues['tags']))
+            $selectedTags = array_map('intval', (array) $formValues['tags']);
+        $tagChoices = $pdo->query('SELECT DISTINCT t.tag_id,t.tag_name FROM tags t LEFT JOIN homestay_tags ht ON ht.tag_id=t.tag_id WHERE ht.homestay_id IS NOT NULL OR t.is_custom=1 ORDER BY t.tag_name')->fetchAll();
+    }
     $facilityNames = array_map(static fn($tag) => ucwords(str_replace('_', ' ', $tag['tag_name'])), array_values(array_filter($tagChoices, static fn($tag) => in_array((int) $tag['tag_id'], $selectedTags, true))));
     $facilityText = implode(', ', $facilityNames);
     $aiLocation = trim(implode(', ', array_filter([$citySelectValue === '__other' ? (string) $cityOtherValue : (string) $h['city'], $stateSelectValue === '__other' ? (string) $stateOtherValue : (string) $h['state']])));
@@ -208,8 +231,10 @@ unset($_SESSION['promotion_form_old']);
 <?php elseif ($page === 'promotions') : ?>
 <div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1>Promotions</h1><p>Manage public discount codes and redemption limits.</p></div><a class="mock-button primary" href="?page=promotion-form">＋ Create promotion</a></div><section class="mock-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>CODE</th><th>DISCOUNT</th><th>VALID DATES</th><th>REDEMPTIONS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($promos as $p) :
     ?><tr><td><b><?= esc($p['code'])?></b><small class="table-subtext"><?= esc(trim(preg_replace('/\s*\(expired\)/i', '', (string) $p['description'])))?></small></td><td><?= esc($p['discount_type'] === 'Percent' ? $p['discount_value'] . '%' : 'RM ' . number_format((float) $p['discount_value'], 2))?></td><td><?= esc($p['valid_from'])?> – <?= esc($p['valid_to'])?></td><td><?= (int) $p['used']?> / <?= (int) $p['usage_limit']?></td><td><?php $promoState = $p['status'];
-    if ($promoState === 'Active' && (int) $p['used'] >= (int) $p['usage_limit'])$promoState = 'Fully redeemed';
-    elseif ($promoState === 'Active' && $p['valid_to'] < date('Y-m-d'))$promoState = 'Expired';?><span class="status-chip <?= strtolower(str_replace(' ', '-', esc($promoState)))?>"><?= esc($promoState)?></span></td><td><a class="mock-button outline table-action-button" href="?page=promotion-form&id=<?= (int) $p['promo_id']?>">Edit</a><form class="inline-form" method="post"><input type="hidden" name="action" value="set_promotion_status"><input type="hidden" name="promo_id" value="<?= (int) $p['promo_id']?>"><input type="hidden" name="status" value="<?= $p['status'] === 'Active' ? 'Inactive' : 'Active'?>"><button class="text-link"><?= $p['status'] === 'Active' ? 'Deactivate' : 'Activate'?></button></form></td></tr><?php endforeach;?><?php if (! $promos) :
+    if ($promoState === 'Active' && (int) $p['used'] >= (int) $p['usage_limit'])
+        $promoState = 'Fully redeemed';
+    elseif ($promoState === 'Active' && $p['valid_to'] < date('Y-m-d'))
+        $promoState = 'Expired';?><span class="status-chip <?= strtolower(str_replace(' ', '-', esc($promoState)))?>"><?= esc($promoState)?></span></td><td><a class="mock-button outline table-action-button" href="?page=promotion-form&id=<?= (int) $p['promo_id']?>">Edit</a><form class="inline-form" method="post"><input type="hidden" name="action" value="set_promotion_status"><input type="hidden" name="promo_id" value="<?= (int) $p['promo_id']?>"><input type="hidden" name="status" value="<?= $p['status'] === 'Active' ? 'Inactive' : 'Active'?>"><button class="text-link"><?= $p['status'] === 'Active' ? 'Deactivate' : 'Activate'?></button></form></td></tr><?php endforeach;?><?php if (! $promos) :
         ?><tr><td colspan="6">No promotions created yet.</td></tr><?php endif;?></tbody></table></div></section>
 <?php elseif ($page === 'promotion-form') :
     $p = $livePromo ?: ['promo_id' => 0, 'code' => '', 'description' => '', 'discount_type' => 'Percent', 'discount_value' => '', 'min_nights' => 1, 'min_amount' => 0, 'valid_from' => date('Y-m-d'), 'valid_to' => date('Y-m-d', strtotime('+30 days')), 'usage_limit' => 100, 'status' => 'Active'];
@@ -237,10 +262,12 @@ unset($_SESSION['promotion_form_old']);
         ?><option <?= $pr['rule_type'] === $type ? 'selected' : ''?>><?= $type?></option><?php endforeach;?></select></label><label class="mock-field"><span>ADJUSTMENT PERCENT</span><input type="number" name="adjust_percent" min="-100" max="300" step="0.01" value="<?= esc($pr['adjust_percent'])?>" required><small>Use a negative number for a discount.</small></label><label class="mock-field"><span>SEASON START DATE</span><input type="date" name="start_date" value="<?= esc($pr['start_date'] ?? '')?>"></label><label class="mock-field"><span>SEASON END DATE</span><input type="date" name="end_date" value="<?= esc($pr['end_date'] ?? '')?>"></label><label class="mock-field"><span>LONG-STAY MINIMUM NIGHTS</span><input type="number" name="min_nights" min="1" max="255" value="<?= esc($pr['min_nights'] ?? '')?>"></label><label class="mock-field"><span>STATUS</span><select name="status"><option <?= $pr['status'] === 'Active' ? 'selected' : ''?>>Active</option><option <?= $pr['status'] === 'Inactive' ? 'selected' : ''?>>Inactive</option></select></label></div><div class="panel-actions"><button class="mock-button primary">Save pricing rule</button><a class="mock-button outline" href="?page=pricing-rules">Cancel</a></div></form><?php endif;?>
 <?php elseif ($page === 'promotions-public') : ?>
 <div class="screen-title"><div><span class="eyebrow">STAYEASE OFFERS</span><h1>Current promotions</h1><p>Enter an available code when you request a booking.</p></div></div><div class="promo-card-grid"><?php foreach ($promos as $p) :
-    if ($p['status'] !== 'Active' || $p['valid_from'] > date('Y-m-d') || $p['valid_to'] < date('Y-m-d') || (int) $p['used'] >= (int) $p['usage_limit'])continue;?><article class="promo-feature"><span><?= esc($p['valid_to'])?> · UNTIL FULLY REDEEMED</span><b><?= esc($p['discount_type'] === 'Percent' ? $p['discount_value'] . '% OFF' : 'RM ' . number_format((float) $p['discount_value'], 0) . ' OFF')?></b><p><?= esc($p['description'] ?: 'A StayEase offer for your next trip.')?></p><code><?= esc($p['code'])?></code><small>Minimum <?= $p['min_nights']?> night<?= (int) $p['min_nights'] === 1 ? '' : 's' ?><?= (float) $p['min_amount'] > 0 ? ' · RM ' . number_format((float) $p['min_amount'], 0) . ' minimum' : '' ?></small></article><?php endforeach;?></div>
+    if ($p['status'] !== 'Active' || $p['valid_from'] > date('Y-m-d') || $p['valid_to'] < date('Y-m-d') || (int) $p['used'] >= (int) $p['usage_limit'])
+        continue;?><article class="promo-feature"><span><?= esc($p['valid_to'])?> · UNTIL FULLY REDEEMED</span><b><?= esc($p['discount_type'] === 'Percent' ? $p['discount_value'] . '% OFF' : 'RM ' . number_format((float) $p['discount_value'], 0) . ' OFF')?></b><p><?= esc($p['description'] ?: 'A StayEase offer for your next trip.')?></p><code><?= esc($p['code'])?></code><small>Minimum <?= $p['min_nights']?> night<?= (int) $p['min_nights'] === 1 ? '' : 's' ?><?= (float) $p['min_amount'] > 0 ? ' · RM ' . number_format((float) $p['min_amount'], 0) . ' minimum' : '' ?></small></article><?php endforeach;?></div>
 <?php elseif ($page === 'bookings') : ?>
 <?php $tab = $_GET['tab'] ?? 'upcoming';
-    if (! in_array($tab, ['upcoming', 'in_progress', 'completed', 'cancelled', 'drafts'], true))$tab = 'upcoming';
+    if (! in_array($tab, ['upcoming', 'in_progress', 'completed', 'cancelled', 'drafts'], true))
+        $tab = 'upcoming';
     $userId = (int) current_user()['user_id'];
     $today = date('Y-m-d');
     $draftRows = [];
@@ -253,24 +280,33 @@ unset($_SESSION['promotion_form_old']);
         $q = $pdo->prepare('SELECT d.*,h.name,h.city,h.state,h.base_price,h.capacity,h.status homestay_status,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image FROM booking_drafts d JOIN homestays h ON h.homestay_id=d.homestay_id WHERE d.user_id=? ORDER BY d.updated_at DESC');
         $q->execute([$userId]);
         $draftRows = $q->fetchAll();
-    } elseif ($pdo) {
+    }
+    elseif ($pdo) {
         $q = $pdo->prepare("SELECT b.*,h.name homestay,h.city,h.state,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image,(SELECT r.review_id FROM reviews r WHERE r.booking_id=b.booking_id) review_id,(SELECT COUNT(*) FROM payments p WHERE p.booking_id=b.booking_id AND p.status='Pending') pending_payment,(SELECT COALESCE(SUM(p.amount-p.refund_amount),0) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')) paid_total,(SELECT COUNT(*) FROM payments p2 WHERE p2.booking_id=b.booking_id AND p2.status IN ('Paid','Partially Refunded','Refunded')) completed_payment_count,h.status homestay_status FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? ORDER BY b.check_in DESC");
         $q->execute([$userId]);
         $allBookings = $q->fetchAll();
-        $myRows = array_values(array_filter($allBookings, static function ($b) use ($tab, $today){$status = $b['status'];
+        $myRows = array_values(array_filter($allBookings, static function ($b) use ($tab, $today){
+            $status = $b['status'];
             $paid = (float) $b['paid_total'] >= (float) $b['total_price'];
-            if ($tab === 'cancelled')return $status === 'Cancelled';
-            if ($status === 'Cancelled')return false;
-            if ($tab === 'upcoming')return in_array($status, ['Pending', 'Confirmed'], true) && $b['check_in'] > $today;
-            if ($tab === 'in_progress')return $status === 'Checked-in' || (in_array($status, ['Pending', 'Confirmed'], true) && $b['check_in'] <= $today && $b['check_out'] > $today);
-            if ($tab === 'completed')return $status === 'Checked-out' || ($status === 'Confirmed' && $b['check_out'] <= $today && $paid);
+            if ($tab === 'cancelled')
+                return $status === 'Cancelled';
+            if ($status === 'Cancelled')
+                return false;
+            if ($tab === 'upcoming')
+                return in_array($status, ['Pending', 'Confirmed'], true) && $b['check_in'] > $today;
+            if ($tab === 'in_progress')
+                return $status === 'Checked-in' || (in_array($status, ['Pending', 'Confirmed'], true) && $b['check_in'] <= $today && $b['check_out'] > $today);
+            if ($tab === 'completed')
+                return $status === 'Checked-out' || ($status === 'Confirmed' && $b['check_out'] <= $today && $paid);
             return false;
-        }));}?>
+        }));
+    }?>
 <div class="screen-title"><div><span class="eyebrow">YOUR STAYEASE</span><h1>My bookings</h1><p>Review active stays, completed trips and saved drafts.</p></div></div><nav class="tabs"><a class="<?= $tab === 'upcoming' ? 'active' : ''?>" href="?page=bookings&tab=upcoming">Upcoming</a><a class="<?= $tab === 'in_progress' ? 'active' : ''?>" href="?page=bookings&tab=in_progress">In progress</a><a class="<?= $tab === 'completed' ? 'active' : ''?>" href="?page=bookings&tab=completed">Completed</a><a class="<?= $tab === 'cancelled' ? 'active' : ''?>" href="?page=bookings&tab=cancelled">Cancelled</a><a class="<?= $tab === 'drafts' ? 'active' : ''?>" href="?page=bookings&tab=drafts">Drafts</a></nav>
 <?php if ($tab === 'drafts') :
     ?><div class="draft-list"><?php foreach ($draftRows as $d) :
         $draftImage = (string) ($d["image"] ?? "");
-        if (! preg_match("~^https?://~i", $draftImage) && ! is_file(__DIR__ . "/" . ltrim($draftImage, "/")))$draftImage = "assets/homestay-placeholder.svg";
+        if (! preg_match("~^https?://~i", $draftImage) && ! is_file(__DIR__ . "/" . ltrim($draftImage, "/")))
+            $draftImage = "assets/homestay-placeholder.svg";
         $draftGuestMismatch = (int) $d['guests'] > (int) $d['capacity'];
         $draftDatePassed = ! empty($d['check_in']) && $d['check_in'] < date('Y-m-d');?><article class="draft-card"><img src="<?= esc($draftImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($d['name'])?>"><div class="draft-info"><span class="status-chip">DRAFT · NOT RESERVED</span><?php if ($d["homestay_status"] !== "Active") :
             ?><span class="status-chip draft-unavailable-chip">HOMESTAY UNAVAILABLE · CANNOT CONTINUE</span><?php elseif ($draftGuestMismatch) :
@@ -282,10 +318,12 @@ unset($_SESSION['promotion_form_old']);
 <?php else :
     ?><div class="draft-list customer-booking-list"><?php foreach ($myRows as $b) :
         $bookingImage = (string) ($b['image'] ?? '');
-        if (! preg_match('~^https?://~i', $bookingImage) && ! is_file(__DIR__ . '/' . ltrim($bookingImage, '/')))$bookingImage = 'assets/homestay-placeholder.svg';
+        if (! preg_match('~^https?://~i', $bookingImage) && ! is_file(__DIR__ . '/' . ltrim($bookingImage, '/')))
+            $bookingImage = 'assets/homestay-placeholder.svg';
         $bookingNights = max(1, (int) ((strtotime($b['check_out']) - strtotime($b['check_in'])) / 86400));
         $statusLabel = $b['cancel_request_status'] === 'Pending' ? 'Cancellation request pending' : ($tab === 'completed' ? 'Completed' : ($tab === 'in_progress' && $b['status'] !== 'Checked-in' ? 'In progress' : ($tab === 'upcoming' && (int) $b['pending_payment'] > 0 && (float) $b['paid_total'] <= 0 ? 'Pending payment' : ($b['status'] === 'Checked-in' ? 'In progress' : $b['status']))));
-        if ($b['status'] === 'Cancelled' && str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed'))$statusLabel = 'Expired';?><article class="draft-card booking-card"><img src="<?= esc($bookingImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($b['homestay'])?> homestay"><div class="draft-info"><span class="status-chip booking-card-status <?= strtolower(str_replace(' ', '-', esc($statusLabel)))?>"><?= esc($statusLabel)?> · BOOKING #<?= (int) $b['booking_id']?></span><?php if (($b['special_requests'] ?? '') === 'DEMO_ASSIGNMENT_REVIEW_FIXTURE') :
+        if ($b['status'] === 'Cancelled' && str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed'))
+            $statusLabel = 'Expired';?><article class="draft-card booking-card"><img src="<?= esc($bookingImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($b['homestay'])?> homestay"><div class="draft-info"><span class="status-chip booking-card-status <?= strtolower(str_replace(' ', '-', esc($statusLabel)))?>"><?= esc($statusLabel)?> · BOOKING #<?= (int) $b['booking_id']?></span><?php if (($b['special_requests'] ?? '') === 'DEMO_ASSIGNMENT_REVIEW_FIXTURE') :
             ?><span class="demo-review-badge">SAMPLE REVIEW</span><?php endif;?><h2><?= esc($b['homestay'])?></h2><p><?= esc($b['city'] . ', ' . $b['state'])?></p><div class="draft-meta"><span><?= esc(date('d M Y', strtotime($b['check_in'])))?> → <?= esc(date('d M Y', strtotime($b['check_out'])))?></span><span><?= $bookingNights?> night<?= $bookingNights === 1 ? '' : 's'?></span><span><?= (int) $b['guests']?> guest<?= (int) $b['guests'] === 1 ? '' : 's'?></span><strong><?= money($b['total_price'])?></strong></div><?php if ($b['cancel_request_status'] === 'Pending') :
                 ?><p class="booking-payment-note">Cancellation request sent · waiting for staff decision</p><?php elseif ($b['cancel_request_status'] === 'Rejected') :
                     ?><p class="booking-payment-note">Cancellation request declined · <?= esc($b['cancel_decision_reason'] ?: 'You may request again if needed.')?></p><?php elseif ($b['status'] === 'Cancelled' && str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed')) :
@@ -325,7 +363,8 @@ unset($_SESSION['promotion_form_old']);
 <div class="screen-title"><div><span class="eyebrow">BOOKING MANAGEMENT</span><h1>Bookings</h1><p>Review reservations and update their status.</p></div><div class="screen-title-actions"><a class="mock-button outline" href="?page=availability-calendar">Manage availability</a><a class="mock-button primary" href="?page=booking-flow">＋ Create booking</a></div></div><?php $bookingCustomerFilter = max(0, (int) ($_GET['customer_id'] ?? 0));
                                                                                                     $bookingHomeFilter = max(0, (int) ($_GET['homestay_id'] ?? 0));
                                                                                                     $bookingStatusFilter = (string) ($_GET['status'] ?? '');
-                                                                                                    if (! in_array($bookingStatusFilter, ['Pending', 'Confirmed', 'Checked-in', 'Checked-out', 'Cancelled'], true))$bookingStatusFilter = '';
+                                                                                                    if (! in_array($bookingStatusFilter, ['Pending', 'Confirmed', 'Checked-in', 'Checked-out', 'Cancelled'], true))
+                                                                                                        $bookingStatusFilter = '';
                                                                                                     $bookingFrom = (string) ($_GET['from'] ?? '');
                                                                                                     $bookingTo = (string) ($_GET['to'] ?? '');
                                                                                                     $bookingSearch = trim((string) ($_GET['q'] ?? ''));
@@ -349,7 +388,8 @@ unset($_SESSION['promotion_form_old']);
                                                                                                         $rows = $q->fetchAll();
                                                                                                         $rq = $pdo->prepare("SELECT b.booking_id,b.check_in,b.check_out,b.total_price,b.cancel_reason,u.full_name customer,h.name homestay FROM bookings b JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.cancel_request_status='Pending' AND (?=0 OR b.user_id=?) AND (?=0 OR b.homestay_id=?) ORDER BY b.cancel_requested_at");
                                                                                                         $rq->execute([$bookingCustomerFilter, $bookingCustomerFilter, $bookingHomeFilter, $bookingHomeFilter]);
-                                                                                                        $cancelRequests = $rq->fetchAll();}?>
+                                                                                                        $cancelRequests = $rq->fetchAll();
+                                                                                                    }?>
 <?php if ($cancelRequests) :
                                                                                                             ?><section class="mock-panel cancellation-requests-panel"><div class="panel-heading"><div><h2>Cancellation requests</h2><p>Approve to cancel the booking, or reject to keep it active. Refunds for paid bookings are reviewed separately.</p></div></div><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>BOOKING / CUSTOMER</th><th>HOMESTAY / DATES</th><th>BOOKING TOTAL</th><th>CUSTOMER REASON</th><th>STAFF DECISION</th></tr></thead><tbody><?php foreach ($cancelRequests as $request) :
                                                                                                                 ?><tr><td>#<?= (int) $request['booking_id']?> · <?= esc($request['customer'])?></td><td><?= esc($request['homestay'])?><small class="table-subtext"><?= esc($request['check_in'])?> – <?= esc($request['check_out'])?></small></td><td><?= money($request['total_price'])?></td><td><?= esc($request['cancel_reason'])?></td><td><form method="post" class="cancellation-decision-form"><input type="hidden" name="action" value="decide_cancel_request"><input type="hidden" name="booking_id" value="<?= (int) $request['booking_id']?>"><label class="mock-field"><span>DECISION REASON</span><textarea name="decision_reason" rows="2" maxlength="255" required placeholder="Decision reason"></textarea></label><div class="panel-actions"><button class="mock-button primary" name="decision" value="Approved">Approve</button><button class="mock-button outline" name="decision" value="Rejected">Reject</button></div></form></td></tr><?php endforeach;?></tbody></table></div></section><?php endif;?><form class="toolbar-row booking-filter-row" method="get"><input type="hidden" name="page" value="booking-history"><input name="q" value="<?= esc($bookingSearch)?>" placeholder="Search booking, customer or homestay"><select name="status"><option value="">All statuses</option><?php foreach (['Pending', 'Confirmed', 'Checked-in', 'Checked-out', 'Cancelled'] as $state) :
@@ -364,10 +404,14 @@ unset($_SESSION['promotion_form_old']);
 <?php elseif (in_array($page, ['booking-detail', 'my-booking'], true)) : ?>
 <?php if ($liveBooking) {
     $bookingDisplayStatus = $liveBooking['status'];
-    if ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_out'] <= date('Y-m-d') && (float) $liveBooking['paid_total'] >= (float) $liveBooking['total_price'])$bookingDisplayStatus = 'Completed';
-    elseif ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_in'] <= date('Y-m-d') && $liveBooking['check_out'] > date('Y-m-d'))$bookingDisplayStatus = 'In progress';
+    if ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_out'] <= date('Y-m-d') && (float) $liveBooking['paid_total'] >= (float) $liveBooking['total_price'])
+        $bookingDisplayStatus = 'Completed';
+    elseif ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_in'] <= date('Y-m-d') && $liveBooking['check_out'] > date('Y-m-d'))
+        $bookingDisplayStatus = 'In progress';
     $bookingDetailImage = (string) ($liveBooking['homestay_image'] ?? '');
-    if (! preg_match('~^https?://~i', $bookingDetailImage) && ! is_file(__DIR__ . '/' . ltrim($bookingDetailImage, '/')))$bookingDetailImage = 'assets/homestay-placeholder.svg';}?>
+    if (! preg_match('~^https?://~i', $bookingDetailImage) && ! is_file(__DIR__ . '/' . ltrim($bookingDetailImage, '/')))
+        $bookingDetailImage = 'assets/homestay-placeholder.svg';
+}?>
 <div class="screen-title"><div><span class="eyebrow">BOOKING DETAILS</span><h1><?= $liveBooking ? 'Booking #' . (int) $liveBooking['booking_id'] : 'Booking not found'?></h1><?php if ($liveBooking) :
     ?><p><?= esc($liveBooking['homestay'] . ' · ' . $liveBooking['check_in'] . ' – ' . $liveBooking['check_out'])?></p><?php endif;?></div></div><?php if ($liveBooking) :
         ?><div class="two-panels"><section class="mock-panel"><h2>Reservation</h2><img class="booking-detail-property-photo" src="<?= esc($bookingDetailImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($liveBooking['homestay'])?> homestay photo"><p><b><?= esc($liveBooking['customer'])?></b><br><?= esc($liveBooking['email'])?><br>Phone: <?= esc($liveBooking['customer_phone'])?></p><p><b><?= esc($liveBooking['homestay'])?></b><br><?= esc($liveBooking['address'])?></p><p><?= (int) $liveBooking['guests']?> guests · <?= max(1, (int) ((strtotime($liveBooking['check_out']) - strtotime($liveBooking['check_in'])) / 86400))?> night<?= max(1, (int) ((strtotime($liveBooking['check_out']) - strtotime($liveBooking['check_in'])) / 86400)) === 1 ? '' : 's'?></p><p>Check-in: <?= esc(date('j M Y', strtotime($liveBooking['check_in'])))?> at <?= esc(date('g:i A', strtotime($liveBooking['check_in_time'])))?><br>Check-out: <?= esc(date('j M Y', strtotime($liveBooking['check_out'])))?> at <?= esc(date('g:i A', strtotime($liveBooking['check_out_time'])))?></p><div class="summary-stat"><span>Room total</span><b><?= money($liveBooking['room_total'])?></b></div><div class="summary-stat"><span>Rule discount</span><b>− <?= money($liveBooking['rule_discount'])?></b></div><div class="summary-stat"><span>Promotion <?= esc($liveBooking['promo'] ?? '')?></span><b>− <?= money($liveBooking['promo_discount'])?></b></div><div class="summary-stat"><span>Total:</span><b>RM <?= number_format((float) $liveBooking['total_price'], 2)?></b></div><?php if (! empty($liveBooking['special_requests'])) :
@@ -402,7 +446,8 @@ unset($_SESSION['promotion_form_old']);
                                                                                                                             ?><div class="empty-state"><p>Use the page back button to return to bookings.</p></div><?php endif;?>
 <?php elseif ($page === 'availability-calendar') : ?>
 <?php $month = $_GET['month'] ?? date('Y-m');
-                                                                                                                                if (! preg_match('/^\d{4}-\d{2}$/', $month))$month = date('Y-m');
+                                                                                                                                if (! preg_match('/^\d{4}-\d{2}$/', $month))
+                                                                                                                                    $month = date('Y-m');
                                                                                                                                 $first = strtotime($month . '-01');
                                                                                                                                 $monthStart = date('Y-m-01', $first);
                                                                                                                                 $nextMonth = date('Y-m-01', strtotime('+1 month', $first));
@@ -417,7 +462,8 @@ unset($_SESSION['promotion_form_old']);
                                                                                                                                     $booked = $q->fetchAll();
                                                                                                                                     $q = $pdo->prepare("SELECT start_date,end_date,reason FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
                                                                                                                                     $q->execute([$calHome, $nextMonth, $monthStart]);
-                                                                                                                                    $blocked = $q->fetchAll();}?>
+                                                                                                                                    $blocked = $q->fetchAll();
+                                                                                                                                }?>
 <div class="screen-title"><div><span class="eyebrow">BOOKING & AVAILABILITY</span><h1>Availability calendar</h1><p>Active reservations and blocks are unavailable to customers.</p></div><a class="mock-button primary" href="?page=blocked-date-form">＋ Block dates</a></div><form class="toolbar-row" method="get"><input type="hidden" name="page" value="availability-calendar"><select name="homestay_id" onchange="this.form.submit()"><?php foreach ($homestays as $h) :
     ?><option value="<?= (int) $h['homestay_id']?>" <?= $calHome === (int) $h['homestay_id'] ? 'selected' : ''?>><?= esc($h['name'])?></option><?php endforeach;?></select><input type="month" name="month" value="<?= esc($month)?>"><button class="mock-button outline">View month</button><a class="mock-button outline" href="?page=availability-calendar&homestay_id=<?= $calHome?>&month=<?= date('Y-m', strtotime('-1 month', $first))?>">‹ Previous</a><a class="mock-button outline" href="?page=availability-calendar&homestay_id=<?= $calHome?>&month=<?= date('Y-m', strtotime('+1 month', $first))?>">Next ›</a></form><section class="mock-panel"><h2><?= esc(date('F Y', $first))?></h2><div class="calendar-grid"><?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $wd) :
         ?><div class="calendar-day head"><?= esc($wd)?></div><?php endforeach;?><?php for ($i = 0;$i < $offset;$i++) :
@@ -426,12 +472,15 @@ unset($_SESSION['promotion_form_old']);
                 $isBooked = false;
                 $isBlocked = false;
                 $label = '';
-                foreach ($booked as $b)if ($date >= $b['check_in'] && $date < $b['check_out']) {
+                foreach ($booked as $b)
+                    if ($date >= $b['check_in'] && $date < $b['check_out']) {
                     $isBooked = true;
                     $label = $b['status'];
-                }foreach ($blocked as $b)if ($date >= $b['start_date'] && $date <= $b['end_date']) {
+                }foreach ($blocked as $b)
+                    if ($date >= $b['start_date'] && $date <= $b['end_date']) {
                     $isBlocked = true;
-                    $label = $b['reason'];}?><div class="calendar-day <?= $date < date('Y-m-d') ? 'past-day' : ($isBlocked ? 'blocked-day' : ($isBooked ? 'booked' : ''))?>"><?= $d?><?php if ($date < date('Y-m-d')) :
+                    $label = $b['reason'];
+                    }?><div class="calendar-day <?= $date < date('Y-m-d') ? 'past-day' : ($isBlocked ? 'blocked-day' : ($isBooked ? 'booked' : ''))?>"><?= $d?><?php if ($date < date('Y-m-d')) :
                         ?><small>Past</small><?php elseif ($label) :
                             ?><small><?= esc($label)?></small><?php endif;?></div><?php endfor;?></div><div class="calendar-legend" aria-label="Calendar availability key"><span class="legend-booked"><i class="booked-day"></i><b>Booked</b><small>Unavailable</small></span><span class="legend-blocked"><i class="blocked-day"></i><b>Blocked</b><small>Unavailable</small></span><span class="legend-available"><i class="free-day"></i><b>Available</b><small>Select these dates</small></span><span class="legend-past"><i class="past-day"></i><b>Past</b><small>Cannot be selected</small></span></div></section>
 <?php elseif ($page === 'blocked-date-form') : ?>
@@ -453,7 +502,8 @@ unset($_SESSION['promotion_form_old']);
         }$blockSql .= " ORDER BY d.start_date DESC";
         $q = $pdo->prepare($blockSql);
         $q->execute($blockParams);
-        $blocks = $q->fetchAll();} ?>
+        $blocks = $q->fetchAll();
+    } ?>
 <div class="screen-title"><div><span class="eyebrow">BOOKING & AVAILABILITY</span><h1><?= $editBlock ? 'Edit blocked dates' : 'Block dates'?></h1><p>Block dates for maintenance or private use. Active bookings cannot be overlapped.</p></div></div>
 <?php if ($blockId && ! $editBlock) :
     ?><div class="empty-state"><h2>Active block not found</h2><p>Use the page back button to return to availability.</p></div><?php else : ?>
@@ -492,7 +542,8 @@ unset($_SESSION['promotion_form_old']);
             if ($pdo && ! $selectedBooking) {
                 $q = $pdo->prepare('SELECT p.*,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? ORDER BY p.created_at DESC');
                 $q->execute([current_user()['user_id']]);
-                $myPayments = $q->fetchAll();}
+                $myPayments = $q->fetchAll();
+            }
             $selectedBookingStatus = (string) ($myBookings[0]['status'] ?? '');
             ?>
 <div class="screen-title"><div><span class="eyebrow">PAYMENT MANAGEMENT</span><h1><?= $selectedBooking ? (in_array($selectedBookingStatus, ['Checked-out', 'Cancelled'], true) ? 'Payment records' : 'Payment') : 'Payments'?></h1><p><?= $selectedBooking ? (in_array($selectedBookingStatus, ['Checked-out', 'Cancelled'], true) ? 'Review payment records for this booking.' : 'Complete payment for this booking.') : 'Review your payment history and current status.'?> StayEase does not store card details.</p></div></div>
@@ -531,7 +582,8 @@ endif;?>
                             $receiptRows = [];
                             if ($q) {
                                 $q->execute([current_user()['user_id']]);
-                                $receiptRows = $q->fetchAll();}?>
+                                $receiptRows = $q->fetchAll();
+                            }?>
 <div class="screen-title"><div><span class="eyebrow">YOUR STAYEASE</span><h1>Payment receipts</h1><p>Open a receipt to print it or save it as a PDF.</p></div></div><section class="mock-panel receipt-list-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>RECEIPT</th><th>HOMESTAY</th><th>BOOKING</th><th>STAY DATES</th><th>METHOD</th><th>AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($receiptRows as $receiptRow) :
     ?><tr><td>#PAY-<?= str_pad((string) $receiptRow['payment_id'], 6, '0', STR_PAD_LEFT)?></td><td><?= esc($receiptRow['homestay'])?><?php if (! empty($receiptRow['remarks']) && str_starts_with($receiptRow['remarks'], 'Demo assignment fixture')) :
         ?><br><span class="demo-review-badge">DEMO</span><?php endif;?></td><td>#<?= (int) $receiptRow['booking_id']?></td><td><?= esc($receiptRow['check_in'])?> – <?= esc($receiptRow['check_out'])?></td><td><?= esc($receiptRow['payment_method'])?></td><td><?= money_precise($receiptRow['amount'])?></td><td><span class="payment-status <?= strtolower(esc($receiptRow['payment_status']))?>"><?= esc($receiptRow['payment_status'])?></span></td><td><a class="mock-button outline table-action-button" href="?page=receipt&amp;id=<?= (int) $receiptRow['payment_id']?>">View receipt</a></td></tr><?php endforeach;?><?php if (! $receiptRows) :
@@ -540,7 +592,8 @@ endif;?>
 <?php $paymentBookingFilter = max(0, (int) ($_GET['booking_id'] ?? 0));
     $paymentCustomerFilter = max(0, (int) ($_GET['customer_id'] ?? 0));
     $paymentStatusFilter = (string) ($_GET['status'] ?? '');
-    if (! in_array($paymentStatusFilter, ['Pending', 'Paid', 'Refunded', 'Partially Refunded', 'Void'], true))$paymentStatusFilter = '';
+    if (! in_array($paymentStatusFilter, ['Pending', 'Paid', 'Refunded', 'Partially Refunded', 'Void'], true))
+        $paymentStatusFilter = '';
     $paymentSearch = trim((string) ($_GET['q'] ?? ''));
     $paymentPage = max(1, (int) ($_GET['p'] ?? 1));
     $paymentPerPage = 25;
@@ -558,7 +611,8 @@ endif;?>
         $paymentOffset = ($paymentPage - 1) * $paymentPerPage;
         $q = $pdo->prepare('SELECT p.*,b.user_id,b.booking_id,u.full_name customer,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id' . $paymentWhere . ' ORDER BY p.created_at DESC LIMIT ' . $paymentPerPage . ' OFFSET ' . $paymentOffset);
         $q->execute($paymentParams);
-        $payments = $q->fetchAll();}?><div class="screen-title"><div><span class="eyebrow">PAYMENT MANAGEMENT</span><h1><?= $paymentBookingFilter ? 'Payments for booking #' . $paymentBookingFilter : ($paymentCustomerFilter ? 'Payments for selected customer' : 'Payment records')?></h1><p>StayEase records project payment activity only; no money is transferred. Record refunds separately.</p></div></div><form class="toolbar-row staff-payment-filters" method="get"><input type="hidden" name="page" value="payments-admin"><input name="q" value="<?= esc($paymentSearch)?>" placeholder="Search payment, booking, customer or homestay"><select name="status"><option value="">All payment statuses</option><?php foreach (['Pending', 'Paid', 'Partially Refunded', 'Refunded', 'Void'] as $state) :
+        $payments = $q->fetchAll();
+    }?><div class="screen-title"><div><span class="eyebrow">PAYMENT MANAGEMENT</span><h1><?= $paymentBookingFilter ? 'Payments for booking #' . $paymentBookingFilter : ($paymentCustomerFilter ? 'Payments for selected customer' : 'Payment records')?></h1><p>StayEase records project payment activity only; no money is transferred. Record refunds separately.</p></div></div><form class="toolbar-row staff-payment-filters" method="get"><input type="hidden" name="page" value="payments-admin"><input name="q" value="<?= esc($paymentSearch)?>" placeholder="Search payment, booking, customer or homestay"><select name="status"><option value="">All payment statuses</option><?php foreach (['Pending', 'Paid', 'Partially Refunded', 'Refunded', 'Void'] as $state) :
             ?><option value="<?= esc($state)?>" <?= $paymentStatusFilter === $state ? 'selected' : ''?>><?= esc($state)?></option><?php endforeach;?></select><?php if ($paymentBookingFilter) :
                 ?><input type="hidden" name="booking_id" value="<?= $paymentBookingFilter?>"><?php endif;?><select name="customer_id"><option value="0">All customers</option><?php foreach ($paymentCustomers as $customer) :
                     ?><option value="<?= (int) $customer['user_id']?>" <?= (int) $customer['user_id'] === $paymentCustomerFilter ? 'selected' : ''?>><?= esc($customer['full_name'] . ' · ' . $customer['email'])?></option><?php endforeach;?></select><button class="mock-button outline" type="submit">Apply filter</button><?php if ($paymentCustomerFilter || $paymentStatusFilter || $paymentSearch) :
@@ -641,10 +695,12 @@ endif;?>
 <?php $reviewHomestayId = max(0, (int) ($_GET['homestay_id'] ?? 0));
         $reviewHomestays = $pdo ? $pdo->query("SELECT h.homestay_id,h.name FROM homestays h WHERE h.status='Active' OR EXISTS(SELECT 1 FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible') ORDER BY h.name")->fetchAll() : [];
         $reviewQuery = $pdo ? $pdo->prepare("SELECT r.rating,r.comment,r.staff_reply,r.created_at,r.is_demo,u.full_name,h.homestay_id,h.name homestay FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.status='Visible' AND r.is_demo=0 AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURDATE())) AND (?=0 OR h.homestay_id=?) ORDER BY r.created_at DESC") : null;
-        if ($reviewQuery)$reviewQuery->execute([$reviewHomestayId, $reviewHomestayId]);
+        if ($reviewQuery)
+            $reviewQuery->execute([$reviewHomestayId, $reviewHomestayId]);
         $publicReviews = $reviewQuery ? $reviewQuery->fetchAll() : [];
         $avgQuery = $pdo ? $pdo->prepare("SELECT COALESCE(AVG(r.rating),0) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.status='Visible' AND r.is_demo=0 AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURDATE())) AND (?=0 OR b.homestay_id=?)") : null;
-        if ($avgQuery)$avgQuery->execute([$reviewHomestayId, $reviewHomestayId]);
+        if ($avgQuery)
+            $avgQuery->execute([$reviewHomestayId, $reviewHomestayId]);
         $avg = $avgQuery ? $avgQuery->fetchColumn() : 0;
         $actualReviewCount = count(array_filter($publicReviews, static fn($review) => (int) $review['is_demo'] === 0));
         $demoReviewCount = 0; ?><div class="screen-title"><div><span class="eyebrow">GUEST STORIES</span><h1>Homestay reviews</h1><p>Browse guest feedback for a homestay that interests you.</p></div></div><form class="review-property-filter" method="get"><input type="hidden" name="page" value="reviews-public"><label class="mock-field"><span>CHOOSE A HOMESTAY</span><select name="homestay_id" onchange="this.form.submit()"><option value="0" <?= $reviewHomestayId === 0 ? 'selected' : ''?>>All homestays</option><?php foreach ($reviewHomestays as $reviewHome) :
@@ -661,7 +717,8 @@ endif;?>
     $reviewRows = [];
     if ($q) {
         $q->execute([current_user()['user_id'], date('Y-m-d')]);
-        $reviewRows = $q->fetchAll();}?>
+        $reviewRows = $q->fetchAll();
+    }?>
 <div class="screen-title"><div><span class="eyebrow">RATINGS & REVIEWS</span><h1>My reviews</h1><p>Share feedback after a paid stay has ended. Existing reviews can be edited below.</p></div></div><?php foreach ($reviewRows as $r) :
     ?><form class="mock-panel customer-form" method="post" id="review-booking-<?= (int) $r['booking_id']?>"><input type="hidden" name="action" value="save_review"><input type="hidden" name="booking_id" value="<?= (int) $r['booking_id']?>"><h2><?= esc($r['homestay'])?> · <?= esc($r['check_in'])?></h2><fieldset class="review-star-picker"><legend>RATING</legend><div class="review-star-options"><?php $selectedRating = (int) ($r['rating'] ?? 0);for ($star = 1;$star <= 5;$star++) :
         ?><label><input type="radio" name="rating" value="<?= $star?>" <?= $star === $selectedRating ? 'checked' : ''?> required aria-label="<?= $star?> star<?= $star === 1 ? '' : 's'?>"><span aria-hidden="true">★</span></label><?php endfor;?></div><small>Select one to five stars</small></fieldset><label class="mock-field"><span>YOUR REVIEW</span><textarea name="comment" minlength="5" rows="4" required><?= esc($r['comment'] ?? '')?></textarea></label><button class="mock-button primary"><?= $r['review_id'] ? 'Update review' : 'Save review'?></button></form><?php endforeach;?><?php if (! $reviewRows) :

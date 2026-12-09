@@ -11,24 +11,31 @@
  */
 function homestay_photo_uploads(array $files): array {
     $photos = [];
-    if (! isset($files['name']) || ! is_array($files['name']))return $photos;
+    if (! isset($files['name']) || ! is_array($files['name']))
+        return $photos;
     $mimeMap = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
     $totalBytes = 0;
     foreach ($files['name'] as $i => $name) {
         $error = $files['error'][$i] ?? UPLOAD_ERR_NO_FILE;
-        if ($error === UPLOAD_ERR_NO_FILE)continue;
-        if ($error !== UPLOAD_ERR_OK)throw new RuntimeException('A photo upload did not complete.');
+        if ($error === UPLOAD_ERR_NO_FILE)
+            continue;
+        if ($error !== UPLOAD_ERR_OK)
+            throw new RuntimeException('A photo upload did not complete.');
         $tmp = $files['tmp_name'][$i] ?? '';
         $size = (int) ($files['size'][$i] ?? 0);
-        if (! $tmp || $size < 1 || $size > 5 * 1024 * 1024)throw new RuntimeException('Each homestay photo must be 5 MB or smaller.');
+        if (! $tmp || $size < 1 || $size > 5 * 1024 * 1024)
+            throw new RuntimeException('Each homestay photo must be 5 MB or smaller.');
         $totalBytes += $size;
-        if ($totalBytes > 25 * 1024 * 1024)throw new RuntimeException('The selected photos must total 25 MB or less.');
+        if ($totalBytes > 25 * 1024 * 1024)
+            throw new RuntimeException('The selected photos must total 25 MB or less.');
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($tmp);
-        if (! isset($mimeMap[$mime]) || ! @getimagesize($tmp))throw new RuntimeException('Use valid JPG, PNG or WebP homestay photos.');
+        if (! isset($mimeMap[$mime]) || ! @getimagesize($tmp))
+            throw new RuntimeException('Use valid JPG, PNG or WebP homestay photos.');
         $photos[] = ['tmp' => $tmp, 'extension' => $mimeMap[$mime], 'name' => basename((string) $name)];
     }
-    if (count($photos) > 5)throw new RuntimeException('Upload no more than 5 homestay photos.');
+    if (count($photos) > 5)
+        throw new RuntimeException('Upload no more than 5 homestay photos.');
     return $photos;
 }
 
@@ -40,15 +47,20 @@ function homestay_photo_uploads(array $files): array {
  */
 function stage_homestay_ai_photos(array $files, int $homestayId): array {
     $photos = homestay_photo_uploads($files);
-    if (! $photos)return $_SESSION['homestay_pending_photos'][$homestayId] ?? [];
+    if (! $photos)
+        return $_SESSION['homestay_pending_photos'][$homestayId] ?? [];
     $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stayease-ai-pending' . DIRECTORY_SEPARATOR . hash('sha256', session_id());
-    if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory))throw new RuntimeException('Could not keep the uploaded photos for this draft.');
-    foreach ($_SESSION['homestay_pending_photos'][$homestayId] ?? [] as $previous)if (! empty($previous['tmp']) && is_file($previous['tmp']))@unlink($previous['tmp']);
+    if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory))
+        throw new RuntimeException('Could not keep the uploaded photos for this draft.');
+    foreach ($_SESSION['homestay_pending_photos'][$homestayId] ?? [] as $previous)
+        if (! empty($previous['tmp']) && is_file($previous['tmp']))
+        @unlink($previous['tmp']);
     $staged = [];
     foreach ($photos as $photo) {
         $target = $directory . DIRECTORY_SEPARATOR . bin2hex(random_bytes(12)) . '.' . $photo['extension'];
         if (! copy($photo['tmp'], $target)) {
-            foreach ($staged as $item)@unlink($item['tmp']);
+            foreach ($staged as $item)
+                @unlink($item['tmp']);
             throw new RuntimeException('Could not keep the uploaded photos for this draft.');
         }$staged[] = ['tmp' => $target, 'extension' => $photo['extension'], 'name' => $photo['name']];}
     $_SESSION['homestay_pending_photos'][$homestayId] = $staged;
@@ -58,36 +70,46 @@ function stage_homestay_ai_photos(array $files, int $homestayId): array {
 // 功能：把通过检查的照片保存到房源记录。输入：数据库、房源编号和照片清单。输出：无。
 // Purpose: Save validated photos for a listing. Input: database, listing ID and photo list. Output: none.
 function store_homestay_photo_uploads(PDO $pdo, int $homestayId, array $photos): void {
-    if (! $photos)return;
+    if (! $photos)
+        return;
     $directory = __DIR__ . '/uploads/homestays/' . $homestayId;
-    if (! is_dir($directory) && ! mkdir($directory, 0775, true) && ! is_dir($directory))throw new RuntimeException('Could not create the homestay photo folder.');
+    if (! is_dir($directory) && ! mkdir($directory, 0775, true) && ! is_dir($directory))
+        throw new RuntimeException('Could not create the homestay photo folder.');
     $saved = [];
     try {
         foreach ($photos as $photo) {
             $file = 'photo-' . bin2hex(random_bytes(8)) . '.' . $photo['extension'];
             $absolute = $directory . '/' . $file;
             $source = (string) $photo['tmp'];
-            if (is_uploaded_file($source))$stored = move_uploaded_file($source, $absolute);
+            if (is_uploaded_file($source))
+                $stored = move_uploaded_file($source, $absolute);
             else {
                 $sourceReal = realpath($source);
                 $stagingRoot = realpath(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stayease-ai-pending' . DIRECTORY_SEPARATOR . hash('sha256', session_id()));
                 $normalizedSource = $sourceReal ? strtolower(str_replace('\\', '/', $sourceReal)) : '';
                 $normalizedRoot = $stagingRoot ? strtolower(rtrim(str_replace('\\', '/', $stagingRoot), '/') . '/') : '';
-                if (! $sourceReal || ! is_file($sourceReal))throw new RuntimeException('A staged homestay photo is missing. Please upload the photo again.');
-                if (! $stagingRoot || $normalizedRoot === '' || ! str_starts_with($normalizedSource, $normalizedRoot))throw new RuntimeException('The staged homestay photo failed its security path check. Please upload it again.');
+                if (! $sourceReal || ! is_file($sourceReal))
+                    throw new RuntimeException('A staged homestay photo is missing. Please upload the photo again.');
+                if (! $stagingRoot || $normalizedRoot === '' || ! str_starts_with($normalizedSource, $normalizedRoot))
+                    throw new RuntimeException('The staged homestay photo failed its security path check. Please upload it again.');
                 $stored = @copy($sourceReal, $absolute);
-                if (! $stored)throw new RuntimeException('The server cannot write photos to uploads/homestays. Check folder permissions.');
+                if (! $stored)
+                    throw new RuntimeException('The server cannot write photos to uploads/homestays. Check folder permissions.');
             }
-            if (! $stored)throw new RuntimeException('The server could not move the uploaded homestay photo into place. Check folder permissions.');
+            if (! $stored)
+                throw new RuntimeException('The server could not move the uploaded homestay photo into place. Check folder permissions.');
             $saved[] = ['absolute' => $absolute, 'relative' => 'uploads/homestays/' . $homestayId . '/' . $file];
         }
         $q = $pdo->prepare('SELECT COUNT(*),COALESCE(MAX(sort_order),-1)+1,COALESCE(MAX(is_cover),0) FROM homestay_images WHERE homestay_id=?');
         $q->execute([$homestayId]);
         [$existingCount,$nextOrder,$hasCover] = $q->fetch(PDO::FETCH_NUM);
         $q = $pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,?,?)');
-        foreach ($saved as $index => $photo)$q->execute([$homestayId, $photo['relative'], ((int) $existingCount === 0 && ! $hasCover && $index === 0) ? 1 : 0, (int) $nextOrder + $index]);
+        foreach ($saved as $index => $photo)
+            $q->execute([$homestayId, $photo['relative'], ((int) $existingCount === 0 && ! $hasCover && $index === 0) ? 1 : 0, (int) $nextOrder + $index]);
     } catch (Throwable $e) {
-        foreach ($saved as $photo)if (is_file($photo['absolute']))@unlink($photo['absolute']);
+        foreach ($saved as $photo)
+            if (is_file($photo['absolute']))
+            @unlink($photo['absolute']);
         throw $e;}
 }
 
@@ -99,13 +121,15 @@ function store_homestay_photo_uploads(PDO $pdo, int $homestayId, array $photos):
  * Output: PHP upload-style photo array / 输出：符合 PHP 上传格式的照片数组。
  */
 function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
-    if ($homestayId < 1)return ['name' => [], 'tmp_name' => [], 'error' => [], 'size' => []];
+    if ($homestayId < 1)
+        return ['name' => [], 'tmp_name' => [], 'error' => [], 'size' => []];
     $q = $pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');
     $q->execute([$homestayId]);
     $paths = $q->fetchAll(PDO::FETCH_COLUMN);
     $projectRoot = realpath(__DIR__);
     $targetDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stayease-ai-pending' . DIRECTORY_SEPARATOR . hash('sha256', session_id());
-    if (! is_dir($targetDirectory) && ! mkdir($targetDirectory, 0700, true) && ! is_dir($targetDirectory))throw new RuntimeException('Could not prepare saved photos for AI generation.');
+    if (! is_dir($targetDirectory) && ! mkdir($targetDirectory, 0700, true) && ! is_dir($targetDirectory))
+        throw new RuntimeException('Could not prepare saved photos for AI generation.');
     $files = ['name' => [], 'tmp_name' => [], 'error' => [], 'size' => []];
     $mimeExtensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
     $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -116,21 +140,28 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
         if (preg_match('~^https://~i', $imagePath)) {
             $parts = parse_url($imagePath);
             $host = strtolower((string) ($parts['host'] ?? ''));
-            if (! $host || isset($parts['user']) || isset($parts['pass']))continue;
+            if (! $host || isset($parts['user']) || isset($parts['pass']))
+                continue;
             $ips = gethostbynamel($host) ?: [];
-            if (! $ips)continue;
+            if (! $ips)
+                continue;
             $publicHost = true;
-            foreach ($ips as $ip)if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            foreach ($ips as $ip)
+                if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
                 $publicHost = false;
                 break;}
-            if (! $publicHost)continue;
+            if (! $publicHost)
+                continue;
             $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 12, 'follow_location' => 0, 'ignore_errors' => true, 'header' => "User-Agent: StayEase image preview\r\nAccept: image/jpeg,image/png,image/webp\r\n"], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]]);
             $content = @file_get_contents($imagePath, false, $context, 0, 5 * 1024 * 1024 + 1);
-            if ($content === false || strlen($content) > 5 * 1024 * 1024)continue;
+            if ($content === false || strlen($content) > 5 * 1024 * 1024)
+                continue;
             $status = (string) ($http_response_header[0] ?? '');
-            if (! preg_match('~\s200\s~', $status))continue;
+            if (! preg_match('~\s200\s~', $status))
+                continue;
             $tmp = tempnam($targetDirectory, 'saved-');
-            if ($tmp === false)continue;
+            if ($tmp === false)
+                continue;
             if (file_put_contents($tmp, $content) !== strlen($content)) {
                 @unlink($tmp);
                 continue;}
@@ -139,9 +170,11 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
             $isAbsolutePath = preg_match('~^(?:[A-Za-z]:[\\\\/]|\\\\\\\\)~', $imagePath) || (DIRECTORY_SEPARATOR === '/' && str_starts_with($imagePath, '/'));
             $candidate = $isAbsolutePath ? $imagePath : __DIR__ . '/' . ltrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $imagePath), DIRECTORY_SEPARATOR);
             $real = realpath($candidate);
-            if (! $projectRoot || ! $real || ! is_file($real) || ! str_starts_with(strtolower($real), strtolower(rtrim($projectRoot, '\\/') . DIRECTORY_SEPARATOR)))continue;
+            if (! $projectRoot || ! $real || ! is_file($real) || ! str_starts_with(strtolower($real), strtolower(rtrim($projectRoot, '\\/') . DIRECTORY_SEPARATOR)))
+                continue;
             $tmp = $targetDirectory . DIRECTORY_SEPARATOR . 'saved-' . bin2hex(random_bytes(10));
-            if (! copy($real, $tmp))continue;
+            if (! copy($real, $tmp))
+                continue;
         }
         $mime = $finfo->file($tmp);
         $size = filesize($tmp) ?: 0;
@@ -169,17 +202,21 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
  */
 function handle_module_action(string $action, ?PDO $pdo): void {
     $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
-    if (! in_array($action, $actions, true)) return;
+    if (! in_array($action, $actions, true))
+        return;
     if (! current_user()) {
         flash('Sign in to continue.', 'error');
-        go('?page=login'); }
+        go('?page=login');
+    }
     $staffActions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'change_booking_status', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'create_block', 'update_block', 'remove_block', 'moderate_review', 'reply_review'];
     if (in_array($action, $staffActions, true) && current_user()['role'] !== 'Staff') {
         http_response_code(403);
-        exit('Staff access only.'); }
+        exit('Staff access only.');
+    }
     if ($action === 'save_review' && current_user()['role'] !== 'User') {
         http_response_code(403);
-        exit('Customer access only.'); }
+        exit('Customer access only.');
+    }
     if (! $pdo) {
         // AI 草稿与图片处理：生成失败时保留已输入资料。
         // AI drafts and photo handling: keep entered data if generation fails.
@@ -232,12 +269,14 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             if ((int) $q->fetchColumn() === 0) {
                 $q = $pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? ORDER BY sort_order,image_id LIMIT 1');
                 $q->execute([$id]);
-                if ($nextCover = $q->fetchColumn())$pdo->prepare('UPDATE homestay_images SET is_cover=1 WHERE image_id=?')->execute([$nextCover]);}
+                if ($nextCover = $q->fetchColumn())
+                    $pdo->prepare('UPDATE homestay_images SET is_cover=1 WHERE image_id=?')->execute([$nextCover]);}
             $pdo->commit();
             $path = (string) $relative;
             if (str_starts_with($path, 'uploads/homestays/' . $id . '/')) {
                 $file = __DIR__ . '/' . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
-                if (is_file($file))@unlink($file);}
+                if (is_file($file))
+                    @unlink($file);}
             flash('Property photo removed.');
             go('?page=homestay-form&id=' . $id . '#description-editor');
         }
@@ -272,7 +311,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $preference = trim($_POST['travel_preference'] ?? '');
             if (! $name || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $phone || (function_exists('mb_strlen') ? mb_strlen($preference) : strlen($preference)) > 255) {
                 flash('Enter a valid name, email, phone and travel preference.', 'error');
-                go('?page=profile'); }
+                go('?page=profile');
+            }
             $q = $pdo->prepare('UPDATE users SET full_name=?,email=?,phone=?,travel_preference=? WHERE user_id=?');
             $q->execute([$name, $email, $phone, $preference ?: null, current_user()['user_id']]);
             $_SESSION['user']['full_name'] = $name;
@@ -320,9 +360,11 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $id = (int) ($_POST['homestay_id'] ?? 0);
             $name = trim($_POST['name'] ?? '');
             $state = trim($_POST['state'] ?? '');
-            if ($state === '__other')$state = trim($_POST['state_other'] ?? '');
+            if ($state === '__other')
+                $state = trim($_POST['state_other'] ?? '');
             $city = trim($_POST['city'] ?? '');
-            if ($city === '__other')$city = trim($_POST['city_other'] ?? '');
+            if ($city === '__other')
+                $city = trim($_POST['city_other'] ?? '');
             $address = trim($_POST['address'] ?? '');
             $description = trim($_POST['description'] ?? '');
             $_SESSION['homestay_form_values'][$id] = array_intersect_key($_POST, array_flip(['name', 'state', 'state_other', 'city', 'city_other', 'address', 'description', 'bedrooms', 'bathrooms', 'capacity', 'base_price', 'status', 'check_in_time', 'check_out_time', 'tags', 'tone']));
@@ -337,10 +379,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             if (! $name || ! $state || strlen($state) > 80 || ! $city || ! $address || $description === '' || $descriptionLength > 5000 || $bedrooms < 0 || $bathrooms < 1 || $capacity < 1 || $price <= 0 || ! in_array($status, ['Active', 'Maintenance', 'Inactive'], true) || ! preg_match('/^([01]\\d|2[0-3]):[0-5]\\d$/', $checkInTime) || ! preg_match('/^([01]\\d|2[0-3]):[0-5]\\d$/', $checkOutTime)) {
                 $_SESSION['homestay_form_values'][$id] = array_intersect_key($_POST, array_flip(['name', 'state', 'state_other', 'city', 'city_other', 'address', 'description', 'bedrooms', 'bathrooms', 'capacity', 'base_price', 'status', 'check_in_time', 'check_out_time', 'tags', 'extra_notes', 'tone']));
                 flash('Complete the required name, address, price, description, times and verified room/guest details before saving. Your entries are kept.', 'error');
-                go('?page=homestay-form' . ($id ? '&id=' . $id : '')); }
+                go('?page=homestay-form' . ($id ? '&id=' . $id : ''));
+            }
             $removePhotoIds = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['remove_photo_ids'] ?? [])))));
             $photos = homestay_photo_uploads($_FILES['photos'] ?? []);
-            if (! $photos)$photos = $_SESSION['homestay_pending_photos'][$id] ?? [];
+            if (! $photos)
+                $photos = $_SESSION['homestay_pending_photos'][$id] ?? [];
             $existingPhotoCount = 0;
             if ($id) {
                 $q = $pdo->prepare('SELECT COUNT(*) FROM homestay_images WHERE homestay_id=?');
@@ -380,7 +424,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                     $q = $pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? ORDER BY sort_order,image_id LIMIT 1');
                     $q->execute([$id]);
                     $nextCover = $q->fetchColumn();
-                    if ($nextCover)$pdo->prepare('UPDATE homestay_images SET is_cover=1 WHERE image_id=?')->execute([$nextCover]);}}
+                    if ($nextCover)
+                        $pdo->prepare('UPDATE homestay_images SET is_cover=1 WHERE image_id=?')->execute([$nextCover]);}}
             $image = trim($_POST['image_path'] ?? '');
             if (! $photos && $image !== '') {
                 $q = $pdo->prepare('SELECT image_id FROM homestay_images WHERE homestay_id=? AND is_cover=1 LIMIT 1');
@@ -396,18 +441,24 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $pdo->prepare('DELETE FROM homestay_tags WHERE homestay_id=?')->execute([$id]);
             if ($tagIds) {
                 $q = $pdo->prepare('INSERT INTO homestay_tags(homestay_id,tag_id) SELECT ?,tag_id FROM tags WHERE tag_id=?');
-                foreach ($tagIds as $tagId)$q->execute([$id, $tagId]);}
+                foreach ($tagIds as $tagId)
+                    $q->execute([$id, $tagId]);}
             store_homestay_photo_uploads($pdo, $id, $photos);
             $pdo->commit();
             foreach ($removedPhotoPaths ?? [] as $removedPath) {
                 $relative = (string) $removedPath;
                 if (str_starts_with($relative, 'uploads/homestays/' . $id . '/')) {
                     $file = __DIR__ . '/' . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relative);
-                    if (is_file($file))@unlink($file);}}
-            foreach ($_SESSION['homestay_pending_photos'][$id] ?? [] as $pending)if (! empty($pending['tmp']) && is_file($pending['tmp']))@unlink($pending['tmp']);
+                    if (is_file($file))
+                        @unlink($file);}}
+            foreach ($_SESSION['homestay_pending_photos'][$id] ?? [] as $pending)
+                if (! empty($pending['tmp']) && is_file($pending['tmp']))
+                @unlink($pending['tmp']);
             unset($_SESSION['homestay_pending_photos'][$id], $_SESSION['homestay_form_values'][$id], $_SESSION['ai_description_drafts'][$id], $_SESSION['ai_description_errors'][$id]);
             if ($id !== 0) {
-                foreach ($_SESSION['homestay_pending_photos'][0] ?? [] as $pending)if (! empty($pending['tmp']) && is_file($pending['tmp']))@unlink($pending['tmp']);
+                foreach ($_SESSION['homestay_pending_photos'][0] ?? [] as $pending)
+                    if (! empty($pending['tmp']) && is_file($pending['tmp']))
+                    @unlink($pending['tmp']);
                 unset($_SESSION['homestay_pending_photos'][0], $_SESSION['homestay_form_values'][0], $_SESSION['ai_description_drafts'][0], $_SESSION['ai_description_errors'][0]);
             }flash('Homestay details, facilities and photos saved.');
             go('?page=homestays-admin');
@@ -506,7 +557,9 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 flash('AI suggestions generated. Review and edit the description and suggested facts before saving.');} catch (Throwable $e) {
                     error_log('[StayEase AI description] ' . $e->getMessage());
                     $_SESSION['ai_description_errors'][$id] = $e->getMessage() . ' Your form values and staged photos are kept. The saved homestay remains unchanged.';}
-            foreach ($savedPhotoCopies as $temporaryPhoto)if (is_file($temporaryPhoto))@unlink($temporaryPhoto);
+            foreach ($savedPhotoCopies as $temporaryPhoto)
+                if (is_file($temporaryPhoto))
+                @unlink($temporaryPhoto);
             go($isInline ? '?page=homestay-form' . ($id ? '&id=' . $id : '') . '#description-editor' : '?page=ai-description&id=' . $id . '#description-editor');
         }
         if ($action === 'save_description') {
@@ -538,24 +591,37 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             // 逐项检查促销表单 / Validate each promotion field and show its own error.
             $errors = [];
             $validDate = static fn($date) => is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4));
-            if ($code === '' || strlen($code) < 3 || strlen($code) > 30 || ! preg_match('/^[A-Z0-9_-]+$/', $code))$errors['code'] = 'Use 3–30 letters, numbers, hyphens or underscores (example: STAY20).';
-            if (! in_array($type, ['Percent', 'Fixed'], true))$errors['discount_type'] = 'Choose Percentage or Fixed RM.';
-            if ($value <= 0)$errors['discount_value'] = 'Enter a discount greater than 0.';
-            elseif ($type === 'Percent' && $value > 100)$errors['discount_value'] = 'Percentage discounts must be 1–100% (example: 20).';
-            elseif ($type === 'Fixed' && $value > 1000)$errors['discount_value'] = 'Fixed discounts can be RM 0.01–RM 1,000 (example: 50).';
+            if ($code === '' || strlen($code) < 3 || strlen($code) > 30 || ! preg_match('/^[A-Z0-9_-]+$/', $code))
+                $errors['code'] = 'Use 3–30 letters, numbers, hyphens or underscores (example: STAY20).';
+            if (! in_array($type, ['Percent', 'Fixed'], true))
+                $errors['discount_type'] = 'Choose Percentage or Fixed RM.';
+            if ($value <= 0)
+                $errors['discount_value'] = 'Enter a discount greater than 0.';
+            elseif ($type === 'Percent' && $value > 100)
+                $errors['discount_value'] = 'Percentage discounts must be 1–100% (example: 20).';
+            elseif ($type === 'Fixed' && $value > 1000)
+                $errors['discount_value'] = 'Fixed discounts can be RM 0.01–RM 1,000 (example: 50).';
             $rawNights = (int) ($_POST['min_nights'] ?? 0);
-            if ($rawNights < 1 || $rawNights > 255)$errors['min_nights'] = 'Enter 1–255 nights (example: 2).';
+            if ($rawNights < 1 || $rawNights > 255)
+                $errors['min_nights'] = 'Enter 1–255 nights (example: 2).';
             $rawMinAmount = (float) ($_POST['min_amount'] ?? 0);
-            if ($rawMinAmount < 0 || $rawMinAmount > 100000)$errors['min_amount'] = 'Enter RM 0–RM 100,000 (example: 300).';
-            if ($limit < 1 || $limit > 100000)$errors['usage_limit'] = 'Enter a redemption limit from 1 to 100,000.';
-            if (! $validDate($from))$errors['valid_from'] = 'Choose a valid start date.';
-            if (! $validDate($to))$errors['valid_to'] = 'Choose a valid end date.';
-            elseif ($validDate($from) && $to < $from)$errors['valid_to'] = 'End date must be the same as or later than the start date.';
-            if (! in_array($status, ['Active', 'Inactive'], true))$errors['status'] = 'Choose Active or Inactive.';
+            if ($rawMinAmount < 0 || $rawMinAmount > 100000)
+                $errors['min_amount'] = 'Enter RM 0–RM 100,000 (example: 300).';
+            if ($limit < 1 || $limit > 100000)
+                $errors['usage_limit'] = 'Enter a redemption limit from 1 to 100,000.';
+            if (! $validDate($from))
+                $errors['valid_from'] = 'Choose a valid start date.';
+            if (! $validDate($to))
+                $errors['valid_to'] = 'Choose a valid end date.';
+            elseif ($validDate($from) && $to < $from)
+                $errors['valid_to'] = 'End date must be the same as or later than the start date.';
+            if (! in_array($status, ['Active', 'Inactive'], true))
+                $errors['status'] = 'Choose Active or Inactive.';
             if ($code !== '' && ! isset($errors['code'])) {
                 $q = $pdo->prepare('SELECT promo_id FROM promo_codes WHERE code=? AND promo_id<>?');
                 $q->execute([$code, $id]);
-                if ($q->fetchColumn())$errors['code'] = 'This code is already in use. Choose another code.';}
+                if ($q->fetchColumn())
+                    $errors['code'] = 'This code is already in use. Choose another code.';}
             if ($errors) {
                 $_SESSION['promotion_form_errors'] = $errors;
                 $_SESSION['promotion_form_old'] = $_POST;
@@ -616,7 +682,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $out = $_POST['check_out'] ?? '';
             $guests = (int) ($_POST['guests'] ?? 1);
             $source = current_user()['role'] === 'Staff' ? ($_POST['booking_source'] ?? 'Online') : 'Online';
-            if (! in_array($source, ['Online', 'Walk-in', 'Phone'], true))$source = 'Online';
+            if (! in_array($source, ['Online', 'Walk-in', 'Phone'], true))
+                $source = 'Online';
             $q = $pdo->prepare("SELECT * FROM homestays WHERE homestay_id=? AND status='Active'");
             $q->execute([$home]);
             $stay = $q->fetch();
@@ -640,10 +707,14 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 $date = date('Y-m-d', $day);
                 $night = (float) $stay['base_price'];
                 foreach ($rules as $rule) {
-                    if ($rule['rule_type'] === 'Seasonal' && $rule['start_date'] <= $date && $rule['end_date'] >= $date)$night *= 1 + (float) $rule['adjust_percent'] / 100;
-                    if ($rule['rule_type'] === 'Weekend' && (int) date('N', $day) >= 6)$night *= 1 + (float) $rule['adjust_percent'] / 100;
+                    if ($rule['rule_type'] === 'Seasonal' && $rule['start_date'] <= $date && $rule['end_date'] >= $date)
+                        $night *= 1 + (float) $rule['adjust_percent'] / 100;
+                    if ($rule['rule_type'] === 'Weekend' && (int) date('N', $day) >= 6)
+                        $night *= 1 + (float) $rule['adjust_percent'] / 100;
                 } $roomTotal += $night;}
-            foreach ($rules as $rule)if ($rule['rule_type'] === 'Long Stay' && $nights >= (int) $rule['min_nights'])$longDiscount = max($longDiscount, $roomTotal * (float) $rule['adjust_percent'] / -100);
+            foreach ($rules as $rule)
+                if ($rule['rule_type'] === 'Long Stay' && $nights >= (int) $rule['min_nights'])
+                $longDiscount = max($longDiscount, $roomTotal * (float) $rule['adjust_percent'] / -100);
             $promoId = null;
             $promoDiscount = 0.0;
             $code = strtoupper(trim($_POST['promo_code'] ?? ''));
@@ -754,8 +825,10 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         if ($action === 'staff_cancel_booking') {
             $id = (int) ($_POST['booking_id'] ?? 0);
             $reason = trim((string) ($_POST['cancel_reason'] ?? 'Cancelled by staff'));
-            if ($reason === '')$reason = 'Cancelled by staff';
-            if (strlen($reason) > 255)$reason = substr($reason, 0, 255);
+            if ($reason === '')
+                $reason = 'Cancelled by staff';
+            if (strlen($reason) > 255)
+                $reason = substr($reason, 0, 255);
             $pdo->beginTransaction();
             $q = $pdo->prepare("SELECT status,check_in,COALESCE((SELECT SUM(amount-refund_amount) FROM payments WHERE booking_id=bookings.booking_id AND status IN ('Paid','Partially Refunded')),0) paid FROM bookings WHERE booking_id=? FOR UPDATE");
             $q->execute([$id]);
@@ -822,7 +895,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $payments = $q->fetchAll();
             $paidTotal = 0.0;
             $lastPaidAt = null;
-            foreach ($payments as $payment)if (in_array($payment['status'], ['Paid', 'Partially Refunded', 'Refunded'], true)) {
+            foreach ($payments as $payment)
+                if (in_array($payment['status'], ['Paid', 'Partially Refunded', 'Refunded'], true)) {
                 $paidTotal += max(0, (float) $payment['amount'] - (float) $payment['refund_amount']);
                 $lastPaidAt = $payment['paid_time'];}
             $refundAmount = 0.0;
@@ -832,13 +906,17 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
                 $homeQuery->execute([$id]);
                 $homeCheckIn = $homeQuery->fetchColumn();
-                if ($homeCheckIn)$checkInTime = new DateTimeImmutable($booking['check_in'] . ' ' . $homeCheckIn);
+                if ($homeCheckIn)
+                    $checkInTime = new DateTimeImmutable($booking['check_in'] . ' ' . $homeCheckIn);
                 $now = new DateTimeImmutable('now');
                 $hoursUntilCheckIn = ($checkInTime->getTimestamp() - $now->getTimestamp()) / 3600;
                 $hoursSincePayment = $lastPaidAt ? ($now->getTimestamp() - (new DateTimeImmutable($lastPaidAt))->getTimestamp()) / 3600 : INF;
-                if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24 && $hoursUntilCheckIn >= 24)$refundAmount = $paidTotal;
-                elseif ($hoursUntilCheckIn >= 168)$refundAmount = $paidTotal;
-                elseif ($hoursUntilCheckIn >= 72)$refundAmount = $paidTotal * 0.5;
+                if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24 && $hoursUntilCheckIn >= 24)
+                    $refundAmount = $paidTotal;
+                elseif ($hoursUntilCheckIn >= 168)
+                    $refundAmount = $paidTotal;
+                elseif ($hoursUntilCheckIn >= 72)
+                    $refundAmount = $paidTotal * 0.5;
                 $refundAmount = round(min($paidTotal, $refundAmount), 2);
                 $refundStatus = $refundAmount > 0 ? 'Pending Approval' : 'No Refund Due';
             }
@@ -892,10 +970,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $paymentRows = $q->fetchAll();
             $left = (float) $request['requested_amount'];
             foreach ($paymentRows as $payment) {
-                if ($left <= 0.001)break;
+                if ($left <= 0.001)
+                    break;
                 $available = max(0, (float) $payment['amount'] - (float) $payment['refund_amount']);
                 $portion = min($left, $available);
-                if ($portion <= 0)continue;
+                if ($portion <= 0)
+                    continue;
                 $newRefund = round((float) $payment['refund_amount'] + $portion, 2);
                 $newStatus = $newRefund + 0.001 >= (float) $payment['amount'] ? 'Refunded' : 'Partially Refunded';
                 $pdo->prepare('INSERT INTO payment_refund_log(payment_id,staff_id,amount,reason) VALUES(?,?,?,?)')->execute([(int) $payment['payment_id'], current_user()['user_id'], $portion, $processedReason]);
@@ -987,9 +1067,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             if ($method === 'Other' && ($otherMethod === '' || strlen($otherMethod) > 80)) {
                 flash('Enter the other payment method (up to 80 characters).', 'error');
                 go($paymentReturn);}
-            if ($method === 'Online Banking')$remarks = 'Bank selected: ' . $bank;
-            if ($method === 'E-Wallet')$remarks = 'E-wallet selected: ' . $wallet;
-            if ($method === 'Other')$remarks = 'Other payment: ' . $otherMethod;
+            if ($method === 'Online Banking')
+                $remarks = 'Bank selected: ' . $bank;
+            if ($method === 'E-Wallet')
+                $remarks = 'E-wallet selected: ' . $wallet;
+            if ($method === 'Other')
+                $remarks = 'Other payment: ' . $otherMethod;
             $reference = 'SE-' . date('Ymd') . '-' . $booking . '-' . strtoupper(bin2hex(random_bytes(3)));
             $pdo->beginTransaction();
             $q = $pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?) FOR UPDATE');
@@ -1064,7 +1147,8 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             flash('Reply saved.');
             go('?page=reviews-admin');}
     } catch (Throwable $e) {
-        if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
+        if ($pdo && $pdo->inTransaction())
+            $pdo->rollBack();
         if ($action === 'save_homestay') {
             $formId = (int) ($_POST['homestay_id'] ?? 0);
             $_SESSION['homestay_form_values'][$formId] = array_intersect_key($_POST, array_flip(['name', 'state', 'state_other', 'city', 'city_other', 'address', 'description', 'bedrooms', 'bathrooms', 'capacity', 'base_price', 'status', 'check_in_time', 'check_out_time', 'tags', 'extra_notes', 'tone']));

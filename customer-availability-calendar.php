@@ -1,21 +1,27 @@
 <?php
 // 顾客预订时使用的日期日历。 / Customer calendar for choosing stay dates.
+// 这些资料由主路由和数据库模块提供。 / The router and database module provide these shared values.
+global $homestays, $customers, $pdo;
 $activeHomes = array_values(array_filter($homestays, static fn($item) => $item['status'] === 'Active'));
 $calendarReturnPage = $page === 'stay' ? 'stay' : 'booking-flow';
 $calendarDraft = $calendarReturnPage === 'stay' ? ($activeDraft ?? null) : null;
 if ($calendarReturnPage !== 'stay' && ! empty($_GET['draft']) && current_user() && current_user()['role'] === 'User' && $pdo) {
     $draftQuery = $pdo->prepare('SELECT * FROM booking_drafts WHERE draft_id=? AND user_id=?');
     $draftQuery->execute([(int) $_GET['draft'], current_user()['user_id']]);
-    $calendarDraft = $draftQuery->fetch() ?: null;}
+    $calendarDraft = $draftQuery->fetch() ?: null;
+}
 $calendarHomeId = $calendarReturnPage === 'stay' ? (int) ($stay['homestay_id'] ?? $_GET['id'] ?? 0) : (int) ($_GET['homestay_id'] ?? $calendarDraft['homestay_id'] ?? ($activeHomes[0]['homestay_id'] ?? 0));
 $calendarHome = null;
-foreach ($activeHomes as $item)if ((int) $item['homestay_id'] === $calendarHomeId) {
+foreach ($activeHomes as $item)
+    if ((int) $item['homestay_id'] === $calendarHomeId) {
     $calendarHome = $item;
-    break;}
+    break;
+    }
 $requestedIn = $_GET['check_in'] ?? ($calendarDraft['check_in'] ?? '');
 $requestedOut = $_GET['check_out'] ?? ($calendarDraft['check_out'] ?? '');
 $calendarMonth = $_GET['month'] ?? (preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedIn) ? substr($requestedIn, 0, 7) : date('Y-m'));
-if (! preg_match('/^\d{4}-\d{2}$/', $calendarMonth))$calendarMonth = date('Y-m');
+if (! preg_match('/^\d{4}-\d{2}$/', $calendarMonth))
+    $calendarMonth = date('Y-m');
 $calendarFirst = strtotime($calendarMonth . '-01');
 $calendarStart = date('Y-m-01', $calendarFirst);
 $calendarNext = date('Y-m-01', strtotime('+1 month', $calendarFirst));
@@ -35,7 +41,8 @@ if ($pdo && $calendarHomeId) {
     $calendarBlocks = $q->fetchAll();
     $q = $pdo->prepare("SELECT rule_type,start_date,end_date,min_nights,adjust_percent FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
     $q->execute([$calendarHomeId]);
-    $calendarPricingRules = $q->fetchAll();}
+    $calendarPricingRules = $q->fetchAll();
+}
 $calendarPricingRules = $calendarPricingRules ?? [];
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
 $availabilityChecked = false;
@@ -43,11 +50,16 @@ $stayDatesAvailable = null;
 $calendarQuote = null;
 $calendarInputMessages = [];
 $calendarDateFormatsValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedIn) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedOut);
-if ($calendarDraft && ! $calendarHome)$calendarInputMessages[] = 'The homestay saved in this draft is no longer available. Your draft is kept; choose another active homestay to continue.';
-if ($calendarHome && $calendarGuestCount > (int) $calendarHome['capacity'])$calendarInputMessages[] = 'This homestay accommodates up to ' . (int) $calendarHome['capacity'] . ' guests. Reduce the guest count or choose another homestay.';
-if (($requestedIn || $requestedOut) && ! $calendarDateFormatsValid)$calendarInputMessages[] = 'Choose a valid check-in and check-out date.';
-elseif ($calendarDateFormatsValid && $requestedIn < date('Y-m-d'))$calendarInputMessages[] = 'The saved check-in date has passed. Select new dates to continue.';
-elseif ($calendarDateFormatsValid && $requestedOut <= $requestedIn)$calendarInputMessages[] = 'Check-out must be later than check-in.';
+if ($calendarDraft && ! $calendarHome)
+    $calendarInputMessages[] = 'The homestay saved in this draft is no longer available. Your draft is kept; choose another active homestay to continue.';
+if ($calendarHome && $calendarGuestCount > (int) $calendarHome['capacity'])
+    $calendarInputMessages[] = 'This homestay accommodates up to ' . (int) $calendarHome['capacity'] . ' guests. Reduce the guest count or choose another homestay.';
+if (($requestedIn || $requestedOut) && ! $calendarDateFormatsValid)
+    $calendarInputMessages[] = 'Choose a valid check-in and check-out date.';
+elseif ($calendarDateFormatsValid && $requestedIn < date('Y-m-d'))
+    $calendarInputMessages[] = 'The saved check-in date has passed. Select new dates to continue.';
+elseif ($calendarDateFormatsValid && $requestedOut <= $requestedIn)
+    $calendarInputMessages[] = 'Check-out must be later than check-in.';
 if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
     $availabilityChecked = true;
     $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
@@ -60,29 +72,42 @@ if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $re
     if ($calendarHome) {
         $nights = (int) ((strtotime($requestedOut) - strtotime($requestedIn)) / 86400);
         $roomTotal = 0.0;
-        $longDiscount = 0.0;for ($stamp = strtotime($requestedIn);$stamp < strtotime($requestedOut);$stamp = strtotime('+1 day', $stamp)) {
+        $longDiscount = 0.0;
+        for ($stamp = strtotime($requestedIn);$stamp < strtotime($requestedOut);$stamp = strtotime('+1 day', $stamp)) {
             $date = date('Y-m-d', $stamp);
             $rate = (float) $calendarHome['base_price'];
             foreach ($calendarPricingRules as $rule) {
-                if ($rule['rule_type'] === 'Seasonal' && $rule['start_date'] <= $date && $rule['end_date'] >= $date)$rate *= 1 + (float) $rule['adjust_percent'] / 100;
-                if ($rule['rule_type'] === 'Weekend' && (int) date('N', $stamp) >= 6)$rate *= 1 + (float) $rule['adjust_percent'] / 100;
+                if ($rule['rule_type'] === 'Seasonal' && $rule['start_date'] <= $date && $rule['end_date'] >= $date)
+                    $rate *= 1 + (float) $rule['adjust_percent'] / 100;
+                if ($rule['rule_type'] === 'Weekend' && (int) date('N', $stamp) >= 6)
+                    $rate *= 1 + (float) $rule['adjust_percent'] / 100;
             }$roomTotal += $rate;
-        }foreach ($calendarPricingRules as $rule)if ($rule['rule_type'] === 'Long Stay' && $nights >= (int) $rule['min_nights'])$longDiscount = max($longDiscount, $roomTotal * (float) $rule['adjust_percent'] / -100);
-        $calendarQuote = ['nights' => $nights, 'room_total' => $roomTotal, 'long_discount' => $longDiscount, 'total' => max(0, $roomTotal - $longDiscount)];}
+        }foreach ($calendarPricingRules as $rule)
+            if ($rule['rule_type'] === 'Long Stay' && $nights >= (int) $rule['min_nights'])
+            $longDiscount = max($longDiscount, $roomTotal * (float) $rule['adjust_percent'] / -100);
+        $calendarQuote = ['nights' => $nights, 'room_total' => $roomTotal, 'long_discount' => $longDiscount, 'total' => max(0, $roomTotal - $longDiscount)];
+    }
 }
 // 功能：建立切换日历月份的网址，并保留当前预订条件。输入：目标月份。输出：完整站内网址。
 // Purpose: Build a month-navigation URL while keeping stay filters. Input: target month. Output: internal URL.
-$monthLink = static function (string $month) use ($calendarHomeId, $calendarReturnPage, $requestedIn, $requestedOut, $calendarDraft): string{$params = ['page' => $calendarReturnPage, 'month' => $month];
+$monthLink = static function (string $month) use ($calendarHomeId, $calendarReturnPage, $requestedIn, $requestedOut, $calendarDraft): string{
+    $params = ['page' => $calendarReturnPage, 'month' => $month];
     $params[$calendarReturnPage === 'stay' ? 'id' : 'homestay_id'] = $calendarHomeId;
-    if ($requestedIn)$params['check_in'] = $requestedIn;
-    if ($requestedOut)$params['check_out'] = $requestedOut;
-    if (! empty($calendarDraft['draft_id']))$params['draft'] = (int) $calendarDraft['draft_id'];
+    if ($requestedIn)
+        $params['check_in'] = $requestedIn;
+    if ($requestedOut)
+        $params['check_out'] = $requestedOut;
+    if (! empty($calendarDraft['draft_id']))
+        $params['draft'] = (int) $calendarDraft['draft_id'];
     $guests = (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 0);
-    if ($guests)$params['guests'] = $guests;
+    if ($guests)
+        $params['guests'] = $guests;
     $promo = trim((string) ($_GET['promo_code'] ?? $calendarDraft['promo_code'] ?? ''));
-    if ($promo !== '')$params['promo_code'] = $promo;
+    if ($promo !== '')
+        $params['promo_code'] = $promo;
     $requests = trim((string) ($_GET['special_requests'] ?? $calendarDraft['special_requests'] ?? ''));
-    if ($requests !== '')$params['special_requests'] = $requests;
+    if ($requests !== '')
+        $params['special_requests'] = $requests;
     return '?' . http_build_query($params);
 };
 ?>
@@ -116,10 +141,12 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
         $dateMonth = substr($date, 0, 7);
         $booked = false;
         $blocked = false;
-        foreach ($calendarBookings as $booking)if ($date >= $booking['check_in'] && $date < $booking['check_out']) {
+        foreach ($calendarBookings as $booking)
+            if ($date >= $booking['check_in'] && $date < $booking['check_out']) {
             $booked = true;
             break;
-        }foreach ($calendarBlocks as $range)if ($date >= $range['start_date'] && $date <= $range['end_date']) {
+        }foreach ($calendarBlocks as $range)
+            if ($date >= $range['start_date'] && $date <= $range['end_date']) {
             $blocked = true;
             break;
         }$past = $date < date('Y-m-d');
@@ -128,8 +155,10 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
         $disabled = $blocked || $booked || $past;
         $dayRate = (float) ($calendarHome['base_price'] ?? 0);
         foreach ($calendarPricingRules as $priceRule) {
-            if ($priceRule['rule_type'] === 'Seasonal' && $priceRule['start_date'] <= $date && $priceRule['end_date'] >= $date)$dayRate *= 1 + (float) $priceRule['adjust_percent'] / 100;
-            if ($priceRule['rule_type'] === 'Weekend' && (int) date('N', strtotime($date)) >= 6)$dayRate *= 1 + (float) $priceRule['adjust_percent'] / 100;
+            if ($priceRule['rule_type'] === 'Seasonal' && $priceRule['start_date'] <= $date && $priceRule['end_date'] >= $date)
+                $dayRate *= 1 + (float) $priceRule['adjust_percent'] / 100;
+            if ($priceRule['rule_type'] === 'Weekend' && (int) date('N', strtotime($date)) >= 6)
+                $dayRate *= 1 + (float) $priceRule['adjust_percent'] / 100;
         }$dayRate = max(0, $dayRate);?>
       <button class="calendar-day customer-calendar-day <?= $dayClass . $selectedClass . ($dateMonth === $calendarMonth ? '' : ' outside-month')?>" type="button" data-calendar-date="<?= esc($date)?>" data-nightly-rate="<?= number_format($dayRate, 2, '.', '')?>" <?= $disabled ? 'disabled' : ''?> aria-label="<?= esc(date('l, j F Y', strtotime($date)) . ($past ? ', past date' : ($blocked ? ', blocked' : ($booked ? ', booked' : ', available at ' . money($dayRate) . ' per night'))))?>"><span><?= (int) date('j', strtotime($date))?></span><?php if ($past) :
           ?><small>Past</small><?php elseif ($blocked) :

@@ -1,6 +1,8 @@
 <?php
 
 // 生成一页式付款收据 PDF。 / Create a one-page payment receipt without extra libraries.
+// 数据库连接由主路由提供。 / The main router provides the database connection.
+global $pdo;
 $paymentId = (int) ($_GET["id"] ?? 0);
 $q = $pdo
     ? $pdo->prepare(

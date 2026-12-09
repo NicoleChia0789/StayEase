@@ -50,7 +50,8 @@ date_default_timezone_set(app_setting('STAYEASE_TIMEZONE', 'Asia/Kuala_Lumpur'))
 // Purpose: Connect to the StayEase database. Input: none. Output: PDO connection or null.
 function db(): ?PDO {
     static $pdo = false;
-    if ($pdo !== false) return $pdo;
+    if ($pdo !== false)
+        return $pdo;
     $host = app_setting('STAYEASE_DB_HOST', '127.0.0.1');
     $name = app_setting('STAYEASE_DB_NAME', 'stayease');
     $user = app_setting('STAYEASE_DB_USER', 'root');
@@ -59,9 +60,12 @@ function db(): ?PDO {
         $pdo = new PDO("mysql:host=$host;dbname=$name;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
         $pdo->exec("CREATE TABLE IF NOT EXISTS booking_drafts (draft_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, homestay_id INT UNSIGNED NOT NULL, check_in DATE NULL, check_out DATE NULL, guests TINYINT UNSIGNED NOT NULL DEFAULT 2, promo_code VARCHAR(30) NULL, special_requests VARCHAR(500) NULL, estimated_total DECIMAL(10,2) NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_drafts_user (user_id), CONSTRAINT fk_drafts_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE, CONSTRAINT fk_drafts_homestay FOREIGN KEY (homestay_id) REFERENCES homestays(homestay_id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $paymentMethod = $pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_method'")->fetch();
-        if ($paymentMethod && (! str_contains((string) $paymentMethod['Type'], 'Bank Transfer') || ! str_contains((string) $paymentMethod['Type'], 'Other')))$pdo->exec("ALTER TABLE payments MODIFY payment_method ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash','Other') NOT NULL");
-        if (! $pdo->query("SHOW COLUMNS FROM users LIKE 'travel_preference'")->fetch()) $pdo->exec('ALTER TABLE users ADD COLUMN travel_preference VARCHAR(255) NULL AFTER phone');
-        if (! $pdo->query("SHOW COLUMNS FROM tags LIKE 'is_custom'")->fetch()) $pdo->exec('ALTER TABLE tags ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0');
+        if ($paymentMethod && (! str_contains((string) $paymentMethod['Type'], 'Bank Transfer') || ! str_contains((string) $paymentMethod['Type'], 'Other')))
+            $pdo->exec("ALTER TABLE payments MODIFY payment_method ENUM('Credit/Debit Card','Online Banking','E-Wallet','Bank Transfer','Cash','Other') NOT NULL");
+        if (! $pdo->query("SHOW COLUMNS FROM users LIKE 'travel_preference'")->fetch())
+            $pdo->exec('ALTER TABLE users ADD COLUMN travel_preference VARCHAR(255) NULL AFTER phone');
+        if (! $pdo->query("SHOW COLUMNS FROM tags LIKE 'is_custom'")->fetch())
+            $pdo->exec('ALTER TABLE tags ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0');
         // 小型兼容迁移：让旧版数据库也有房源入住时间、退款原因和评价审核记录。
         foreach ([
             'homestays' => ['check_in_time' => "TIME NOT NULL DEFAULT '15:00:00'", 'check_out_time' => "TIME NOT NULL DEFAULT '12:00:00'"],
@@ -79,7 +83,8 @@ function db(): ?PDO {
         // 房源正式评分不计入作业演示评价，只统计顾客提交的评价。
         $pdo->exec("CREATE OR REPLACE VIEW v_homestay_ratings AS SELECT b.homestay_id, ROUND(AVG(r.rating), 2) AS avg_rating, COUNT(*) AS review_count FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.status='Visible' AND r.is_demo=0 AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURDATE())) GROUP BY b.homestay_id");
         $paymentStatus = $pdo->query("SHOW COLUMNS FROM payments LIKE 'status'")->fetch();
-        if ($paymentStatus && ! str_contains((string) $paymentStatus['Type'], 'Partially Refunded'))$pdo->exec("ALTER TABLE payments MODIFY status ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending'");
+        if ($paymentStatus && ! str_contains((string) $paymentStatus['Type'], 'Partially Refunded'))
+            $pdo->exec("ALTER TABLE payments MODIFY status ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending'");
         $pdo->exec("CREATE TABLE IF NOT EXISTS payment_refund_log (refund_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, payment_id INT UNSIGNED NOT NULL, staff_id INT UNSIGNED NOT NULL, amount DECIMAL(10,2) NOT NULL, reason VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_refund_log_payment (payment_id), CONSTRAINT fk_refund_log_payment FOREIGN KEY (payment_id) REFERENCES payments(payment_id) ON DELETE CASCADE, CONSTRAINT fk_refund_log_staff FOREIGN KEY (staff_id) REFERENCES users(user_id), CONSTRAINT chk_refund_log_amount CHECK (amount > 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         // 退款申请与实际退款分开保存；Approved 代表获批，只有员工确认已实际退回后才会变成 Refunded。
         $pdo->exec("CREATE TABLE IF NOT EXISTS booking_refund_requests (refund_request_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, booking_id INT UNSIGNED NOT NULL, cancellation_reason VARCHAR(255) NOT NULL, requested_amount DECIMAL(10,2) NOT NULL DEFAULT 0, status ENUM('Pending Approval','Approved','Rejected','Refunded','No Refund Due') NOT NULL DEFAULT 'Pending Approval', decision_reason VARCHAR(255) NULL, requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, processed_by INT UNSIGNED NULL, processed_at DATETIME NULL, UNIQUE KEY uq_refund_request_booking (booking_id), KEY idx_refund_request_status (status), CONSTRAINT fk_refund_request_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE, CONSTRAINT fk_refund_request_decider FOREIGN KEY (decided_by) REFERENCES users(user_id), CONSTRAINT fk_refund_request_processor FOREIGN KEY (processed_by) REFERENCES users(user_id), CONSTRAINT chk_refund_request_amount CHECK (requested_amount >= 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -87,7 +92,8 @@ function db(): ?PDO {
         return $pdo;
     } catch (Throwable $e) {
         $pdo = null;
-        return null; }
+        return null;
+    }
 }
 
 // 共用的小工具：文字安全显示、登录状态、金额和地点格式。
@@ -210,7 +216,8 @@ function require_login(): void
         flash('Sign in to continue.', 'error');
         // Keep the safe local route so the customer returns to the exact booking step.
         $route = '?' . (string) ($_SERVER['QUERY_STRING'] ?? '');
-        if (str_contains($route, "\r") || str_contains($route, "\n")) $route = '?';
+        if (str_contains($route, "\r") || str_contains($route, "\n"))
+            $route = '?';
         go('?page=login&next=' . rawurlencode($route));
     }
 }
@@ -234,10 +241,13 @@ function money_precise($v): string
 // Purpose: Validate and normalize a Malaysian mobile number. Input: phone text. Output: normalized number or null.
 function normalize_malaysia_phone(string $phone): ?string {
     $value = trim($phone);
-    if ($value === '' || preg_match('/[A-Za-z]/', $value))return null;
+    if ($value === '' || preg_match('/[A-Za-z]/', $value))
+        return null;
     $digits = preg_replace('/\D+/', '', $value);
-    if (str_starts_with($digits, '60'))$digits = '0' . substr($digits, 2);
-    if (! preg_match('/^01\d{7,9}$/', $digits))return null;
+    if (str_starts_with($digits, '60'))
+        $digits = '0' . substr($digits, 2);
+    if (! preg_match('/^01\d{7,9}$/', $digits))
+        return null;
     return '+60' . substr($digits, 1);
 }
 // 注册时只接受带 +60 和连字符的指定格式。
@@ -246,7 +256,8 @@ function normalize_malaysia_phone(string $phone): ?string {
 // Purpose: Format a phone number for display. Input: phone text. Output: formatted phone text.
 function display_malaysia_phone(string $phone): string {
     $normalized = normalize_malaysia_phone($phone);
-    if (! $normalized)return trim($phone) ?: 'Not provided';
+    if (! $normalized)
+        return trim($phone) ?: 'Not provided';
     $national = substr($normalized, 3);
     $prefix = 2;
     return '+60' . substr($national, 0, $prefix) . '-' . substr($national, $prefix);
@@ -256,7 +267,8 @@ function display_malaysia_phone(string $phone): string {
 // Purpose: Validate the sign-up phone format. Input: phone text. Output: normalized number or null.
 function normalize_signup_phone(string $phone): ?string {
     // 注册只接受国际手机格式，例如 +6012-3456789。
-    if (! preg_match('/^\+60\s?(1\d)\s?-\s?(\d{7,8})$/', trim($phone), $match))return null;
+    if (! preg_match('/^\+60\s?(1\d)\s?-\s?(\d{7,8})$/', trim($phone), $match))
+        return null;
     return '+60' . $match[1] . $match[2];
 }
 // 顾客取消预订时可以选择的原因。
@@ -358,17 +370,20 @@ $demo = [
 function stays(): array {
     global $demo;
     $pdo = db();
-    if (! $pdo) return $demo;
+    if (! $pdo)
+        return $demo;
     try {
         $rows = $pdo->query("SELECT h.*, COALESCE(r.avg_rating, 0) rating, COALESCE(r.review_count,0) review_count, (SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image, (SELECT GROUP_CONCAT(t.tag_name SEPARATOR '|') FROM homestay_tags ht JOIN tags t ON t.tag_id=ht.tag_id WHERE ht.homestay_id=h.homestay_id) tag_list FROM homestays h LEFT JOIN v_homestay_ratings r ON r.homestay_id=h.homestay_id WHERE h.status='Active' ORDER BY h.homestay_id")->fetchAll();
         foreach ($rows as &$s) {
             $s['state'] = stay_state_for_home($s);
             $s['image'] = ! empty($s['image']) && (str_starts_with($s['image'], 'http') || is_file(__DIR__ . '/' . ltrim($s['image'], '/'))) ? $s['image'] : 'assets/homestay-placeholder.svg';
             $s['tags'] = ! empty($s['tag_list']) ? explode('|', $s['tag_list']) : [];
-            unset($s['tag_list']); }
+            unset($s['tag_list']);
+        }
         return $rows;
     } catch (Throwable $e) {
-        return $demo; }
+        return $demo;
+    }
 }
 // 从当前房源清单中寻找指定编号的房源。
 // Find one homestay by its ID from the current listing data.
@@ -390,7 +405,8 @@ function find_stay(int $id): ?array
 // Purpose: Load facility filter options. Input: optional database connection. Output: facility labels.
 function stay_facility_options(?PDO $pdo = null): array {
     $labels = ['beachfront' => 'Beachfront', 'quiet' => 'Quiet stay', 'family_friendly' => 'Family friendly', 'pet_friendly' => 'Pet friendly', 'pool' => 'Swimming pool', 'city_center' => 'City center', 'nature' => 'Nature', 'wifi' => 'Wi-Fi', 'kitchen' => 'Kitchen', 'romantic' => 'Romantic stay', 'bbq' => 'BBQ facilities', 'free_parking' => 'Free parking', 'foosball' => 'Foosball', 'gym' => 'Gym', 'laundry' => 'Laundry', 'balcony' => 'Balcony', 'sky_pool' => 'Sky pool', 'air_conditioning' => 'Air conditioning', 'heating' => 'Heating', 'workspace' => 'Dedicated workspace', 'tv' => 'TV', 'refrigerator' => 'Refrigerator', 'microwave' => 'Microwave', 'washer' => 'Washer', 'dryer' => 'Dryer', 'hot_water' => 'Hot water', 'hair_dryer' => 'Hair dryer', 'iron' => 'Iron', 'self_checkin' => 'Self check-in', 'keypad' => 'Keypad entry', 'bbq_grill' => 'BBQ grill', 'garden' => 'Garden', 'beach_access' => 'Beach access', 'high_chair' => 'High chair', 'crib' => 'Baby crib', 'smoke_alarm' => 'Smoke alarm', 'first_aid_kit' => 'First-aid kit', 'fire_extinguisher' => 'Fire extinguisher', 'elevator' => 'Elevator', 'ev_charger' => 'EV charger', 'hot_tub' => 'Hot tub'];
-    if (! $pdo)return $labels;
+    if (! $pdo)
+        return $labels;
     try {
         $rows = $pdo->query('SELECT DISTINCT t.tag_name FROM tags t LEFT JOIN homestay_tags ht ON ht.tag_id=t.tag_id WHERE ht.homestay_id IS NOT NULL OR t.is_custom=1 ORDER BY t.tag_name')->fetchAll(PDO::FETCH_COLUMN);
         $options = [];
@@ -432,14 +448,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['ai_photo_preview'])) {
         $host = strtolower((string) ($parts['host'] ?? ''));
         $ips = ($host && ! isset($parts['user']) && ! isset($parts['pass']) && (! isset($parts['port']) || (int) $parts['port'] === 443)) ? gethostbynamel($host) : [];
         $publicIp = '';
-        foreach ($ips ?: [] as $ip)if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        foreach ($ips ?: [] as $ip)
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
             $publicIp = $ip;
             break;}
-        if (! $host || ! $publicIp)$fetchError = 'The saved photo host could not be verified.';
+        if (! $host || ! $publicIp)
+            $fetchError = 'The saved photo host could not be verified.';
         elseif (function_exists('curl_init')) {
             $responseBytes = '';
             $ch = curl_init($imagePath);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => false, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_RESOLVE => [$host . ':443:' . $publicIp], CURLOPT_WRITEFUNCTION => static function ($curl, $chunk) use (&$responseBytes){if (strlen($responseBytes) + strlen($chunk) > 5 * 1024 * 1024)return 0;
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => false, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_RESOLVE => [$host . ':443:' . $publicIp], CURLOPT_WRITEFUNCTION => static function ($curl, $chunk) use (&$responseBytes){if (strlen($responseBytes) + strlen($chunk) > 5 * 1024 * 1024)
+                return 0;
                 $responseBytes .= $chunk;
                 return strlen($chunk);
             }]);
@@ -448,21 +467,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['ai_photo_preview'])) {
             $mime = strtolower(trim(explode(';', (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE))[0]));
             $fetchError = curl_error($ch);
             curl_close($ch);
-            if ($ok !== false && $fetchStatus === 200)$bytes = $responseBytes;
+            if ($ok !== false && $fetchStatus === 200)
+                $bytes = $responseBytes;
         } elseif (ini_get('allow_url_fopen')) {
             // Apache may not load cURL, so use HTTPS streams pinned to the validated public IP.
             // 若 Apache 没有启用 cURL，就连到已验证的公网 IP，并继续验证原网站的 HTTPS 证书。
             $remotePath = (string) ($parts['path'] ?? '/');
-            if (isset($parts['query']))$remotePath .= '?' . $parts['query'];
+            if (isset($parts['query']))
+                $remotePath .= '?' . $parts['query'];
             $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 20, 'ignore_errors' => true, 'follow_location' => 0, 'max_redirects' => 0, 'header' => "Host: {$host}\r\nUser-Agent: StayEase saved-photo preview\r\nAccept: image/jpeg,image/png,image/webp,image/avif\r\nConnection: close\r\n"], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $host, 'SNI_enabled' => true, 'SNI_server_name' => $host]]);
             $responseBytes = @file_get_contents('https://' . $publicIp . $remotePath, false, $context, 0, 5 * 1024 * 1024 + 1);
             $firstHeader = (string) ($http_response_header[0] ?? '');
-            if (preg_match('~\s(\d{3})\s~', $firstHeader, $statusMatch))$fetchStatus = (int) $statusMatch[1];
-            foreach ($http_response_header ?? [] as $responseHeader)if (stripos($responseHeader, 'Content-Type:') === 0) {
+            if (preg_match('~\s(\d{3})\s~', $firstHeader, $statusMatch))
+                $fetchStatus = (int) $statusMatch[1];
+            foreach ($http_response_header ?? [] as $responseHeader)
+                if (stripos($responseHeader, 'Content-Type:') === 0) {
                 $mime = strtolower(trim(explode(';', trim(substr($responseHeader, 13)))[0]));
                 break;}
-            if (is_string($responseBytes) && $fetchStatus === 200 && strlen($responseBytes) <= 5 * 1024 * 1024)$bytes = $responseBytes;
-            else $fetchError = $responseBytes === false ? 'The web server could not open the saved photo over HTTPS.' : (strlen((string) $responseBytes) > 5 * 1024 * 1024 ? 'The saved photo exceeds 5 MB.' : 'The photo server returned HTTP ' . $fetchStatus . '.');
+            if (is_string($responseBytes) && $fetchStatus === 200 && strlen($responseBytes) <= 5 * 1024 * 1024)
+                $bytes = $responseBytes;
+            else
+                $fetchError = $responseBytes === false ? 'The web server could not open the saved photo over HTTPS.' : (strlen((string) $responseBytes) > 5 * 1024 * 1024 ? 'The saved photo exceeds 5 MB.' : 'The photo server returned HTTP ' . $fetchStatus . '.');
         } else {
             $fetchError = 'The web server needs cURL or allow_url_fopen enabled to read saved photos.';
         }
@@ -476,14 +501,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['ai_photo_preview'])) {
     }
     if (is_string($bytes) && $bytes !== '') {
         $detectedMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-        if (is_string($detectedMime) && $detectedMime !== '')$mime = $detectedMime;}
+        if (is_string($detectedMime) && $detectedMime !== '')
+            $mime = $detectedMime;}
     $allowed = ['image/avif', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
     if (! is_string($bytes) || $bytes === '' || strlen($bytes) > 5 * 1024 * 1024 || ! in_array($mime, $allowed, true)) {
         error_log('[StayEase AI photo] image_id=' . $imageId . ' status=' . $fetchStatus . ' mime=' . ($mime ?: 'unknown') . ' bytes=' . (is_string($bytes) ? strlen($bytes) : 0) . ' error=' . $fetchError);
         http_response_code(415);
-        if ($fetchError !== '')exit($fetchError);
-        if ($fetchStatus !== 200)exit('The photo server returned HTTP ' . $fetchStatus . '.');
-        if ($mime !== '' && ! in_array($mime, $allowed, true))exit('Unsupported saved photo format: ' . $mime . '.');
+        if ($fetchError !== '')
+            exit($fetchError);
+        if ($fetchStatus !== 200)
+            exit('The photo server returned HTTP ' . $fetchStatus . '.');
+        if ($mime !== '' && ! in_array($mime, $allowed, true))
+            exit('Unsupported saved photo format: ' . $mime . '.');
         exit('The saved photo was empty or larger than 5 MB.');
     }
     header('Content-Type: ' . $mime);
@@ -504,7 +533,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = $pdo->prepare('SELECT user_id,full_name,email,password_hash,role,status FROM users WHERE email=?');
             $st->execute([$email]);
             $u = $st->fetch();
-        } else $u = null;
+        } else
+            $u = null;
         if ($u && $u['status'] === 'Active' && password_verify($password, $u['password_hash'])) {
             unset($u['password_hash']);
             session_regenerate_id(true);
@@ -514,15 +544,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($u['role'] === 'User' && ! empty($_POST['next'])) {
                 $parts = parse_url((string) $_POST['next']);
                 $query = [];
-                if (is_array($parts) && empty($parts['host']) && empty($parts['path']) && ! empty($parts['query']))parse_str($parts['query'], $query);
+                if (is_array($parts) && empty($parts['host']) && empty($parts['path']) && ! empty($parts['query']))
+                    parse_str($parts['query'], $query);
                 if (in_array(($query['page'] ?? ''), ['stay', 'booking-flow'], true)) {
                     $allowed = ['page' => $query['page']];
-                    foreach (['id', 'homestay_id', 'draft'] as $idKey)if (isset($query[$idKey]) && ctype_digit((string) $query[$idKey]))$allowed[$idKey] = (int) $query[$idKey];
-                    foreach (['check_in', 'check_out'] as $dateKey)if (isset($query[$dateKey]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $query[$dateKey]))$allowed[$dateKey] = $query[$dateKey];
-                    if (isset($query['guests']) && ctype_digit((string) $query['guests']))$allowed['guests'] = max(1, min(22, (int) $query['guests']));
-                    if (($query['step'] ?? '') === 'review')$allowed['step'] = 'review';
+                    foreach (['id', 'homestay_id', 'draft'] as $idKey)
+                        if (isset($query[$idKey]) && ctype_digit((string) $query[$idKey]))
+                        $allowed[$idKey] = (int) $query[$idKey];
+                    foreach (['check_in', 'check_out'] as $dateKey)
+                        if (isset($query[$dateKey]) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $query[$dateKey]))
+                        $allowed[$dateKey] = $query[$dateKey];
+                    if (isset($query['guests']) && ctype_digit((string) $query['guests']))
+                        $allowed['guests'] = max(1, min(22, (int) $query['guests']));
+                    if (($query['step'] ?? '') === 'review')
+                        $allowed['step'] = 'review';
                     $next = '?' . http_build_query($allowed);
-                }} go($next ?: ($u['role'] === 'Staff' ? '?page=customers' : '?')); }
+                }} go($next ?: ($u['role'] === 'Staff' ? '?page=customers' : '?'));
+        }
         flash('Email or password is incorrect, or this account is inactive.', 'error');
         go('?page=login');
     }
@@ -534,7 +572,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $confirm = $_POST['confirm_password'] ?? '';
         if (! $pdo || ! $name || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $phone || strlen($password) < 8 || $password !== $confirm) {
             flash('Use a Malaysian mobile number in +6012-3456789 format and matching passwords of at least 8 characters.', 'error');
-            go('?page=register'); }
+            go('?page=register');
+        }
         try {
             $st = $pdo->prepare("INSERT INTO users(full_name,email,password_hash,phone,role,status) VALUES(?,?,?,?, 'User','Active')");
             $st->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $phone]);
@@ -542,7 +581,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             go('?page=login' . (! empty($_POST['next']) ? '&next=' . rawurlencode((string) $_POST['next']) : ''));
         } catch (Throwable $e) {
             flash('That email is already registered.', 'error');
-            go('?page=register'); }
+            go('?page=register');
+        }
     }
     if ($action === 'forgot_password') {
         // 忘记密码接受本地或国际号码格式，并统一后再比对。
@@ -585,10 +625,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array($action, ['create_customer', 'update_customer', 'toggle_customer_status'], true)) {
         if (! current_user() || current_user()['role'] !== 'Staff') {
             http_response_code(403);
-            exit('Staff access only.'); }
+            exit('Staff access only.');
+        }
         if (! $pdo) {
             flash('Customer management needs an available database.', 'error');
-            go('?page=customers'); }
+            go('?page=customers');
+        }
         try {
             if ($action === 'create_customer') {
                 $name = trim($_POST['full_name'] ?? '');
@@ -597,7 +639,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $password = $_POST['password'] ?? '';
                 if (! $name || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $phone || strlen($password) < 8) {
                     flash('Enter a valid name, email and Malaysian mobile number. The temporary password must be at least 8 characters.', 'error');
-                    go('?page=customer-form'); }
+                    go('?page=customer-form');
+                }
                 $q = $pdo->prepare("INSERT INTO users(full_name,email,password_hash,phone,role,status) VALUES(?,?,?,?, 'User','Active')");
                 $q->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $phone]);
                 flash('Customer account created. Share the temporary password with the customer securely.');
@@ -608,7 +651,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $check->execute([$id]);
             if (! $check->fetchColumn()) {
                 flash('Customer account not found.', 'error');
-                go('?page=customers'); }
+                go('?page=customers');
+            }
             if ($action === 'update_customer') {
                 $name = trim($_POST['full_name'] ?? '');
                 $email = strtolower(trim($_POST['email'] ?? ''));
@@ -616,7 +660,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $phone = normalize_malaysia_phone((string) ($_POST['phone'] ?? ''));
                 if (! $name || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $phone) {
                     flash('Enter a valid name, email and Malaysian mobile number.', 'error');
-                    go('?page=customer-detail&id=' . $id); }
+                    go('?page=customer-detail&id=' . $id);
+                }
                 $q = $pdo->prepare('UPDATE users SET full_name=?,email=?,phone=? WHERE user_id=? AND role=\'User\'');
                 $q->execute([$name, $email, $phone, $id]);
                 flash('Customer details updated.');
@@ -636,13 +681,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'logout') {
         $_SESSION = [];
         session_destroy();
-        go('?'); }
+        go('?');
+    }
     if ($action === 'save_draft') {
         require_login();
         $stay = find_stay((int) ($_POST['homestay_id'] ?? 0));
         if (! $stay || ! $pdo) {
             flash('Draft saving needs an available homestay and a connected StayEase database.', 'error');
-            go('?page=stays'); }
+            go('?page=stays');
+        }
         if (current_user()['role'] !== 'User') {
             http_response_code(403);
             exit('Customer access only.');}
@@ -679,7 +726,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $q = $pdo->prepare('DELETE FROM booking_drafts WHERE draft_id=? AND user_id=?');
             $q->execute([(int) $_POST['draft_id'], current_user()['user_id']]);
         } flash('Draft deleted.');
-        go('?page=bookings&tab=drafts'); }
+        go('?page=bookings&tab=drafts');
+    }
 }
 
 // 页面路由、搜索条件和目前选中的房源。
@@ -694,10 +742,12 @@ if ($page === 'receipt-pdf') {
 // 旧的退出链接只回首页；现在必须使用带确认提示的退出按钮。
 // Old logout links return home; use the sign-out button to confirm before ending the session.
 if ($page === 'logout') {
-    go('?'); }
+    go('?');
+}
 if ($page === 'admin' && ! current_user()) {
     flash('Sign in with a staff account to open the admin site.', 'error');
-    go('?page=login'); }
+    go('?page=login');
+}
 $search = trim($_GET['q'] ?? '');
 $location = stay_state_label(trim($_GET['location'] ?? ''));
 $budgetChoice = (string) ($_GET['budget'] ?? $_GET['max_price'] ?? '0');
@@ -711,7 +761,8 @@ $guestFilter = max(1, min(16, $legacyGuests)); // 16 表示「超过 15 位」
 $facilityOptions = stay_facility_options($pdo);
 $normalizeFacility = static fn(string $value): string => str_replace([' ', '-'], '_', strtolower(trim($value)));
 $facilityLabels = [];
-foreach ($facilityOptions as $key => $label)$facilityLabels[$normalizeFacility((string) $key)] = $label;
+foreach ($facilityOptions as $key => $label)
+    $facilityLabels[$normalizeFacility((string) $key)] = $label;
 $allowedFacilities = array_keys($facilityLabels);
 $facilityFilters = array_values(array_unique(array_intersect($allowedFacilities, array_map($normalizeFacility, array_map('strval', (array) ($_GET['facilities'] ?? []))))));
 $baseFiltered = array_values(array_filter($all, function ($s) use ($search, $location, $maxPrice, $aboveBudget, $guestFilter){$text = strtolower($s['name'] . ' ' . $s['city'] . ' ' . $s['state']);
@@ -737,19 +788,27 @@ foreach ($facilityLabels as $key => $label) {
     foreach ($baseFiltered as $home) {
         $homeTags = array_map($normalizeFacility, $home['tags'] ?? []);
         $matches = true;
-        foreach ($otherSelected as $selected)if (! in_array($selected, $homeTags, true)) {
+        foreach ($otherSelected as $selected)
+            if (! in_array($selected, $homeTags, true)) {
             $matches = false;
             break;
-        }if ($matches && in_array($key, $homeTags, true))$count++;
-    }if ($count > 0 || in_array($key, $facilityFilters, true))$facilityCounts[$key] = $count;}
+        }if ($matches && in_array($key, $homeTags, true))
+            $count++;
+    }if ($count > 0 || in_array($key, $facilityFilters, true))
+        $facilityCounts[$key] = $count;}
 $filtered = array_values(array_filter($baseFiltered, function ($s) use ($normalizeFacility, $facilityFilters){$tags = array_map($normalizeFacility, $s['tags'] ?? []);
-    foreach ($facilityFilters as $facility)if (! in_array($facility, $tags, true))return false;
+    foreach ($facilityFilters as $facility)
+        if (! in_array($facility, $tags, true))
+        return false;
     return true;
 }));
 $sortOrder = (string) ($_GET['sort'] ?? 'recommended');
-if (! in_array($sortOrder, ['recommended', 'price_asc', 'price_desc'], true))$sortOrder = 'recommended';
-if ($sortOrder !== 'recommended')usort($filtered, static function ($a, $b) use ($sortOrder){$difference = (float) $a['base_price'] <=> (float) $b['base_price'];
-    if ($sortOrder === 'price_desc')$difference = -$difference;
+if (! in_array($sortOrder, ['recommended', 'price_asc', 'price_desc'], true))
+    $sortOrder = 'recommended';
+if ($sortOrder !== 'recommended')
+    usort($filtered, static function ($a, $b) use ($sortOrder){$difference = (float) $a['base_price'] <=> (float) $b['base_price'];
+    if ($sortOrder === 'price_desc')
+        $difference = -$difference;
     return $difference ?: ((int) $a['homestay_id'] <=> (int) $b['homestay_id']);
 });
 $stay = isset($_GET['id']) ? find_stay((int) $_GET['id']) : null;
@@ -758,7 +817,8 @@ if ($stay && $pdo) {
     $q = $pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');
     $q->execute([(int) $stay['homestay_id']]);
     $stayImages = array_column($q->fetchAll(), 'image_path');
-}if ($stay && ! $stayImages)$stayImages = $stay['images'] ?? [$stay['image']];
+}if ($stay && ! $stayImages)
+    $stayImages = $stay['images'] ?? [$stay['image']];
 $activeDraft = null;
 $resumeWarnings = [];
 if ($page === 'stay' && isset($_GET['draft']) && current_user() && $pdo) {
@@ -770,12 +830,14 @@ if ($page === 'stay' && isset($_GET['draft']) && current_user() && $pdo) {
         $q->execute([$stay['homestay_id'], $activeDraft['check_out'], $activeDraft['check_in']]);
         $q2 = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
         $q2->execute([$stay['homestay_id'], $activeDraft['check_out'], $activeDraft['check_in']]);
-        if ((int) $q->fetchColumn() + (int) $q2->fetchColumn() > 0)$resumeWarnings[] = 'These dates are no longer available. Choose new dates to continue.';
+        if ((int) $q->fetchColumn() + (int) $q2->fetchColumn() > 0)
+            $resumeWarnings[] = 'These dates are no longer available. Choose new dates to continue.';
     }
     if ($activeDraft && $activeDraft['promo_code'] && $pdo) {
         $p = $pdo->prepare("SELECT promo_id FROM promo_codes WHERE code=? AND status='Active' AND valid_from<=CURDATE() AND valid_to>=CURDATE()");
         $p->execute([$activeDraft['promo_code']]);
-        if (! $p->fetch())$resumeWarnings[] = 'This promotion has expired or is no longer active. The estimate uses today’s base price.';}
+        if (! $p->fetch())
+            $resumeWarnings[] = 'This promotion has expired or is no longer active. The estimate uses today’s base price.';}
 }
 $drafts = [];
 if ($page === 'bookings' && current_user() && $pdo) {
@@ -786,7 +848,8 @@ if ($page === 'bookings' && current_user() && $pdo) {
 // Choose a sensible parent page for each screen's back button.
 $backFallbacks = ['stay' => '?page=stays', 'booking-flow' => '?page=stay&id=' . (int) ($_GET['homestay_id'] ?? $_GET['id'] ?? 0), 'bookings' => '?', 'profile' => '?', 'customer-detail' => '?page=customers', 'customer-form' => '?page=customers', 'homestay-form' => '?page=homestays-admin', 'homestay-status' => '?page=homestays-admin', 'ai-description' => '?page=homestays-admin', 'blocked-date-form' => '?page=availability-calendar', 'availability-calendar' => '?page=booking-history', 'booking-detail' => '?page=booking-history', 'my-booking' => '?page=bookings', 'promotions' => '?page=customers', 'promotion-form' => '?page=promotions', 'pricing-rules' => '?page=customers', 'pricing-rule-form' => '?page=pricing-rules', 'payments-admin' => '?page=customers', 'refund-payment' => '?page=payments-admin', 'payment-detail' => current_user() && current_user()['role'] === 'Staff' ? '?page=payments-admin' : '?page=payments-customer', 'reviews-admin' => '?page=customers', 'receipt' => '?page=receipts-customer', 'invoice' => '?page=receipts-customer', 'review-form' => '?page=reviews-customer'];
 $backFallback = $backFallbacks[$page] ?? (current_user() && current_user()['role'] === 'Staff' ? '?page=customers' : '?');
-if ($page === 'admin' && current_user() && current_user()['role'] === 'Staff')go('?page=customers');
+if ($page === 'admin' && current_user() && current_user()['role'] === 'Staff')
+    go('?page=customers');
 // 员工侧栏页面共用员工工作区布局。
 // Staff routes share the staff workspace layout and navigation.
 $staffWorkspacePages = ['booking-flow', 'booking-history', 'booking-detail', 'homestays-admin', 'homestay-form', 'homestay-status', 'ai-description', 'availability-calendar', 'blocked-date-form', 'customers', 'customer-detail', 'customer-form', 'promotions', 'promotion-form', 'pricing-rules', 'pricing-rule-form', 'payments-admin', 'payment-detail', 'refund-payment', 'reviews-admin'];
@@ -830,16 +893,21 @@ $staffTitle = match ($page) {
                     if ((int) $home['homestay_id'] === $featuredId) {
                         $featuredHomes[] = $home;
                         break;
-                    }}if (count($featuredHomes) >= 4)break;
+                    }}if (count($featuredHomes) >= 4)
+                        break;
             }if (count($featuredHomes) < 4) {
                 foreach ($all as $home) {
-                    if (! in_array((int) $home['homestay_id'], array_column($featuredHomes, 'homestay_id'), true))$featuredHomes[] = $home;
-                    if (count($featuredHomes) >= 4)break;
-                }}foreach ($featuredHomes as $s) echo stay_card($s); ?></div></section>
+                    if (! in_array((int) $home['homestay_id'], array_column($featuredHomes, 'homestay_id'), true))
+                        $featuredHomes[] = $home;
+                    if (count($featuredHomes) >= 4)
+                        break;
+                }}foreach ($featuredHomes as $s)
+                    echo stay_card($s); ?></div></section>
  <section class="offer-banner reveal" id="offers"><div class="offer-photo"></div><div class="offer-copy"><span class="eyebrow light">LIMITED TIME ESCAPE</span><h2>Stay longer.<br><em>Feel more.</em></h2><p>Enjoy a little more time away. Find considered offers on your next Malaysian escape.</p><a class="button button-cream" href="?page=promotions-public">Discover our offers <span>↗</span></a></div><div class="offer-code"><span>EXPLORE THIS WEEK</span><b>GOOD DAYS<br>START HERE</b><small>Thoughtful stays, just around the corner.</small></div></section>
  <section class="section edit-section reveal"><div class="section-top"><div><span class="eyebrow">THE STAYEASE EDIT</span><h2>Places to remember</h2></div><div class="edit-controls"><button type="button" aria-label="Previous stays" data-direction="previous">←</button><button type="button" aria-label="Next stays" data-direction="next">→</button></div></div><div class="edit-grid" role="region" aria-label="Featured stays carousel"><?php $editorialIds = [22, 19, 21];
             $editorialHomes = array_values(array_filter($all, static fn($home) => in_array((int) $home['homestay_id'], $editorialIds, true)));
-            if (! $editorialHomes)$editorialHomes = array_slice($all, 3, 3);foreach ($editorialHomes as $s) :
+            if (! $editorialHomes)
+                $editorialHomes = array_slice($all, 3, 3);foreach ($editorialHomes as $s) :
                 ?><a class="edit-tile" href="?page=stay&id=<?= (int) $s['homestay_id'] ?>" style="background-image:url('<?= esc($s['image']) ?>')"><span><?= esc(strtoupper($s['city'] . ', ' . $s['state'])) ?></span><b><?= esc($s['name']) ?></b><small>From <?= money($s['base_price']) ?> / night</small></a><?php endforeach; ?></div></section>
  <?php $homeReviews = [];
             if ($pdo) {
@@ -872,8 +940,10 @@ $staffTitle = match ($page) {
             ?><main class="admin-shell"><aside class="admin-sidebar"><a class="brand" href="?"><img class="brand-logo" src="assets/stayease-logo-transparent.png" alt="StayEase Homestay" width="96" height="76"></a><nav><a class="selected" href="?page=admin">▦ &nbsp; Booking History</a><a href="?page=homestays-admin">⌂ &nbsp; Homestays</a><a href="?page=customers">♙ &nbsp; Customers</a><a href="?page=promotions">◷ &nbsp; Promotions</a></nav><a class="public-switch" href="?">↗ &nbsp; Public site</a></aside><section class="admin-content"><div class="admin-top"><div><span class="eyebrow">STAYEASE OPERATIONS</span><h1>Booking History</h1><p>Review every reservation and its latest status.</p></div><span class="admin-user"><?= esc(current_user()['full_name']) ?> · Staff</span></div><div class="admin-stats"><div><span>Total bookings</span><b>—</b><small>Connected to live database</small></div><div><span>Unpaid bookings</span><b>—</b><small>Recorded immediately after payment</small></div><div><span>Drafts saved</span><b>—</b><small>Not date reservations</small></div></div><form class="filters admin-filters" method="get"><input type="hidden" name="page" value="admin"><input name="q" placeholder="Search customer or homestay"><select name="status"><option>All statuses</option><option>Pending</option><option>Confirmed</option><option>Checked-in</option><option>Checked-out</option><option>Cancelled</option></select><input type="date" name="from"><input type="date" name="to"><button class="button button-dark">Filter</button></form><div class="table-wrap"><table><thead><tr><th>BOOKING</th><th>CUSTOMER</th><th>HOMESTAY</th><th>DATES</th><th>GUESTS</th><th>TOTAL</th><th>STATUS</th><th>CREATED BY</th></tr></thead><tbody><?php if ($pdo) {
                 try {
                     $q = $pdo->query("SELECT b.*,u.full_name customer,h.name homestay FROM bookings b JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id ORDER BY b.created_at DESC LIMIT 50");foreach ($q as $b) :
-                        ?><tr><td>#<?= (int) $b['booking_id'] ?></td><td><?= esc($b['customer']) ?></td><td><?= esc($b['homestay']) ?></td><td><?= esc(date('M j', strtotime($b['check_in']))) ?> – <?= esc(date('M j, Y', strtotime($b['check_out']))) ?></td><td><?= (int) $b['guests'] ?></td><td><?= money($b['total_price']) ?></td><td><span class="status-chip"><?= esc($b['status']) ?></span></td><td><?= esc($b['booking_source'] === 'Online' ? 'Customer' : 'Staff') ?></td></tr><?php endforeach; } catch (Throwable $e) {
-                        } } ?></tbody></table></div><p class="admin-note">Booking status changes, calendar controls and blocked-date management can be connected next to this history view.</p></section></main><?php } ?>
+                        ?><tr><td>#<?= (int) $b['booking_id'] ?></td><td><?= esc($b['customer']) ?></td><td><?= esc($b['homestay']) ?></td><td><?= esc(date('M j', strtotime($b['check_in']))) ?> – <?= esc(date('M j, Y', strtotime($b['check_out']))) ?></td><td><?= (int) $b['guests'] ?></td><td><?= money($b['total_price']) ?></td><td><span class="status-chip"><?= esc($b['status']) ?></span></td><td><?= esc($b['booking_source'] === 'Online' ? 'Customer' : 'Staff') ?></td></tr><?php endforeach;
+                } catch (Throwable $e) {
+                        }
+            } ?></tbody></table></div><p class="admin-note">Booking status changes, calendar controls and blocked-date management can be connected next to this history view.</p></section></main><?php } ?>
 <?php elseif (in_array($page, ['prototype', 'bookings', 'profile', 'customers', 'customer-detail', 'homestays-admin', 'homestay-form', 'ai-description', 'booking-flow', 'booking-history', 'booking-detail', 'availability-calendar', 'blocked-date-form', 'promotions', 'pricing-rules', 'pricing-rule-form', 'promotions-public', 'promotion-form', 'payments-customer', 'receipts-customer', 'invoices-customer', 'payments-admin', 'payment-detail', 'refund-payment', 'receipt', 'invoice', 'payment-success', 'reviews-public', 'reviews-customer', 'reviews-admin', 'review-form', 'customer-form', 'homestay-status', 'my-booking'], true)) :
                             if (in_array($page, ['customers', 'customer-detail', 'customer-form'], true)) {
                                 require __DIR__ . '/customer-management.php';
@@ -895,10 +965,14 @@ $staffTitle = match ($page) {
                                         $rating = (int) ($s['review_count'] ?? 0) > 0 ? '★ ' . esc($s['rating']) : 'New';
                                         $price = money($s['base_price']);
                                         $detailParams = ['page' => 'stay', 'id' => $id];
-                                        if ($draftId)$detailParams['draft'] = $draftId;
-                                        if ($checkIn !== '')$detailParams['check_in'] = $checkIn;
-                                        if ($checkOut !== '')$detailParams['check_out'] = $checkOut;
-                                        if ($guests > 0)$detailParams['guests'] = $guests;
+                                        if ($draftId)
+                                            $detailParams['draft'] = $draftId;
+                                        if ($checkIn !== '')
+                                            $detailParams['check_in'] = $checkIn;
+                                        if ($checkOut !== '')
+                                            $detailParams['check_out'] = $checkOut;
+                                        if ($guests > 0)
+                                            $detailParams['guests'] = $guests;
                                         $detailUrl = '?' . http_build_query($detailParams);
                                         return '<article class="stay-card"><div class="stay-image"><img src="' . $img . '" onerror="this.onerror=null;this.src=\'assets/homestay-placeholder.svg\'" alt="' . $name . ' photo"><a class="stay-image-link" href="' . $detailUrl . '" aria-label="View ' . $name . '"></a><span class="card-label">STAYEASE PICK</span></div><div class="stay-card-body"><div class="stay-card-meta"><span>' . $place . '</span><b>' . $rating . '</b></div><a href="' . $detailUrl . '"><h3>' . $name . '</h3></a><div class="stay-card-bottom"><span>' . $price . ' <small>/ night</small></span><a href="' . $detailUrl . '">' . ($draftId ? 'Choose this homestay ↗' : 'View stay ↗') . '</a></div></div></article>';
                                     }

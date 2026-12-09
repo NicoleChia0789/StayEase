@@ -1,5 +1,7 @@
 <?php
 /* 画面目录和少数示范内容。 / Screen catalogue and any remaining sample-only content. */
+// 当前画面名称由主路由提供。 / The main router provides the current screen name.
+global $page;
 $mockScreens = [
     'Customer Management' => [
         ['Customer registration', 'register', 'Form'], ['Customer sign in', 'login', 'Form'], ['My profile & account settings', 'profile', 'Customer'],
@@ -42,7 +44,8 @@ $screenHref = static function (string $target): string {
     $query = ['page' => $page];
     foreach ($parts as $part) {
         $kv = explode('=', $part, 2);
-        $query[$kv[0]] = $kv[1] ?? '';}
+        $query[$kv[0]] = $kv[1] ?? '';
+    }
     return '?' . http_build_query($query);
 };
 // 功能：显示示范画面的标题区。输入：标题、模块名称和说明。输出：无（输出 HTML）。
@@ -52,22 +55,27 @@ $sectionTitle = static function (string $title, string $module, string $descript
 };
 // 功能：显示示范表单栏位。输入：标签、示例值和提示。输出：无（输出 HTML）。
 // Purpose: Show a sample form field. Input: label, sample value and hint. Output: none (prints HTML).
-$label = static function (string $title, string $value, string $hint = '') { echo '<label class="mock-field"><span>' . esc($title) . '</span><div>' . esc($value) . '</div>' . ($hint ? '<small>' . esc($hint) . '</small>' : '') . '</label>';
+$label = static function (string $title, string $value, string $hint = '') {
+    echo '<label class="mock-field"><span>' . esc($title) . '</span><div>' . esc($value) . '</div>' . ($hint ? '<small>' . esc($hint) . '</small>' : '') . '</label>';
 };
 // 功能：显示示范页面链接按钮。输入：按钮文字、页面目标和样式。输出：无（输出 HTML）。
 // Purpose: Show a sample page action. Input: button text, target and style. Output: none (prints HTML).
-$action = static function (string $text, string $target, string $style = 'primary') use ($screenHref) { echo '<a class="mock-button ' . esc($style) . '" href="' . esc($screenHref($target)) . '">' . esc($text) . '</a>';
+$action = static function (string $text, string $target, string $style = 'primary') use ($screenHref) {
+    echo '<a class="mock-button ' . esc($style) . '" href="' . esc($screenHref($target)) . '">' . esc($text) . '</a>';
 };
 // 功能：显示示范资料表格。输入：表头和资料列。输出：无（输出 HTML）。
 // Purpose: Show a sample data table. Input: headers and data rows. Output: none (prints HTML).
 $table = static function (array $headers, array $rows): void {
     echo '<div class="mock-table-wrap"><table class="mock-table"><thead><tr>';
-    foreach ($headers as $h) echo '<th>' . esc($h) . '</th>';
+    foreach ($headers as $h)
+        echo '<th>' . esc($h) . '</th>';
     echo '</tr></thead><tbody>';
     foreach ($rows as $row) {
         echo '<tr>';
-        foreach ($row as $cell)echo '<td>' . $cell . '</td>';
-        echo '</tr>';}
+        foreach ($row as $cell)
+            echo '<td>' . $cell . '</td>';
+        echo '</tr>';
+    }
     echo '</tbody></table></div>';
 };
 $stayRows = [
@@ -94,7 +102,8 @@ $paymentRows = [
 
 if ($page === 'prototype') :
     ?><main class="prototype-index"><div class="prototype-hero"><div><span class="eyebrow light">STAYEASE · SYSTEM UI PROTOTYPE</span><h1>Every stay,<br><em>thoughtfully managed.</em></h1><p>A screen catalogue for the complete homestay booking and management system. Choose a module to preview its customer and staff screens.</p><div class="prototype-summary"><span><b>6</b> modules</span><span><b><?= (int) $totalMockScreens ?></b> screen concepts</span><span><b>2</b> user roles</span></div></div><div class="prototype-mark"><img class="prototype-logo" src="assets/stayease-logo-transparent.png" alt="StayEase Homestay"></div></div><div class="prototype-intro"><div><span class="eyebrow">SCREEN INDEX</span><h2>Browse by module</h2></div><p>Use these screens as the visual prototype and capture each page at normal browser zoom for the assignment screenshots.</p></div>
-<?php $i = 1; foreach ($mockScreens as $module => $screens) :
+<?php $i = 1;
+foreach ($mockScreens as $module => $screens) :
     ?><section class="module-catalog"><div class="module-catalog-heading"><span class="module-number"><?= sprintf('%02d', $i++) ?></span><div><span class="eyebrow">MODULE</span><h2><?= esc($module) ?></h2></div><span class="screen-count"><?= count($screens) ?> screens</span></div><div class="screen-link-grid"><?php foreach ($screens as [$title,$target,$type]) :
         ?><a class="screen-link-card" href="<?= esc($screenHref($target)) ?>"><span class="screen-link-type"><?= esc($type) ?></span><b><?= esc($title) ?></b><span class="screen-link-arrow">Open screen ↗</span></a><?php endforeach; ?></div></section><?php endforeach; ?></main>
 <?php elseif ($page === 'profile') :
@@ -128,7 +137,8 @@ if ($page === 'prototype') :
     $steps = ['customer' => 'Select customer', 'homestay' => 'Choose homestay', 'dates' => 'Dates & guests', 'review' => 'Review & promotion', 'payment' => 'Payment', 'confirmation' => 'Confirmation'];
     $stepKeys = array_keys($steps);
     $activeIndex = array_search($step, $stepKeys, true);
-    if ($activeIndex === false)$activeIndex = 0; ?><main class="module-page"><div class="mock-breadcrumb"><a href="?page=admin">Public site</a> / Staff booking</div><?php $sectionTitle('Create a booking', 'Booking & Availability Management', 'A guided booking flow for staff assisting a phone or walk-in customer.'); ?><div class="on-behalf-banner"><span class="customer-initial">AN</span><div><small>BOOKING ON BEHALF OF</small><b><?= $step === 'customer' ? 'Select a customer to begin' : 'Nur Alya Nordin' ?></b></div><a href="?page=booking-flow&step=customer">Change customer</a></div><div class="wizard-steps"><?php foreach ($steps as $key => $name) :
+    if ($activeIndex === false)
+        $activeIndex = 0; ?><main class="module-page"><div class="mock-breadcrumb"><a href="?page=admin">Public site</a> / Staff booking</div><?php $sectionTitle('Create a booking', 'Booking & Availability Management', 'A guided booking flow for staff assisting a phone or walk-in customer.'); ?><div class="on-behalf-banner"><span class="customer-initial">AN</span><div><small>BOOKING ON BEHALF OF</small><b><?= $step === 'customer' ? 'Select a customer to begin' : 'Nur Alya Nordin' ?></b></div><a href="?page=booking-flow&step=customer">Change customer</a></div><div class="wizard-steps"><?php foreach ($steps as $key => $name) :
         $idx = array_search($key, $stepKeys, true); ?><a class="wizard-step <?= $idx === $activeIndex ? 'current' : ($idx < $activeIndex ? 'done' : '') ?>" href="?page=booking-flow&step=<?= esc($key) ?>"><span><?= $idx < $activeIndex ? '✓' : $idx + 1 ?></span><b><?= esc($name) ?></b></a><?php endforeach; ?></div><section class="mock-panel wizard-panel"><?php if ($step === 'customer') :
             ?><div class="panel-heading"><div><h2>Select customer</h2><p>Search using a name, email address or phone number.</p></div></div><div class="toolbar-row"><div class="mock-search">⌕ <input placeholder="e.g. Alya, alya@example.com, 011…"></div><button class="mock-button outline">Search</button></div><div class="customer-result"><div class="customer-initial">AN</div><div><b>Nur Alya Nordin</b><span>alya@example.com · 011-11112222</span></div><button class="mock-button outline">Selected</button></div><p class="empty-hint">No customer matches? <a class="text-link" href="?page=customers">Register a customer</a></p><?php elseif ($step === 'homestay') :
                 ?><div class="panel-heading"><div><h2>Choose a homestay</h2><p>Only active listings can be booked.</p></div></div><div class="mock-search">⌕ <input placeholder="Search by homestay or state"></div><div class="select-stay-grid"><?php foreach (array_slice($all, 0, 3) as $s) :

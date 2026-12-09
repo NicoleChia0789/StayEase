@@ -1,5 +1,8 @@
 <?php
 // 房源搜索结果及筛选选项。 / Homestay search results and filters.
+// 搜索资料由 index.php 准备。 / index.php prepares the shared search values.
+global $locationOptions, $pdo, $location, $checkIn, $checkOut, $search,
+    $facilityFilters, $guestFilter, $budgetChoice, $maxPrice, $sortOrder, $filtered;
 $destinations = $locationOptions;
 $facilityOptions = $facilityOptions ?? stay_facility_options($pdo ?? null);
 ?>
@@ -41,6 +44,7 @@ $facilityOptions = $facilityOptions ?? stay_facility_options($pdo ?? null);
           ?><input type="hidden" name="<?= esc($key)?>" value="<?= esc((string) $value)?>"><?php endif;
   endforeach;?><?php if (! empty($_GET['draft'])) :
       ?><input type="hidden" name="draft" value="<?= (int) $_GET['draft']?>"><?php endif;?><?php foreach ($facilityFilters as $facility) :
-          ?><input type="hidden" name="facilities[]" value="<?= esc($facility)?>"><?php endforeach;?><label><span>Sort by</span><select name="sort" onchange="this.form.submit()"><option value="recommended" <?= $sortOrder === 'recommended' ? 'selected' : ''?>>Recommended</option><option value="price_asc" <?= $sortOrder === 'price_asc' ? 'selected' : ''?>>Price: low to high</option><option value="price_desc" <?= $sortOrder === 'price_desc' ? 'selected' : ''?>>Price: high to low</option></select></label></form></div></div><div class="stay-grid listing-grid"><?php foreach ($filtered as $s) echo stay_card($s, (int) ($_GET['draft'] ?? 0), $checkIn, $checkOut, $guestFilter); ?><?php if (! $filtered) :
+          ?><input type="hidden" name="facilities[]" value="<?= esc($facility)?>"><?php endforeach;?><label><span>Sort by</span><select name="sort" onchange="this.form.submit()"><option value="recommended" <?= $sortOrder === 'recommended' ? 'selected' : ''?>>Recommended</option><option value="price_asc" <?= $sortOrder === 'price_asc' ? 'selected' : ''?>>Price: low to high</option><option value="price_desc" <?= $sortOrder === 'price_desc' ? 'selected' : ''?>>Price: high to low</option></select></label></form></div></div><div class="stay-grid listing-grid"><?php foreach ($filtered as $s)
+              echo stay_card($s, (int) ($_GET['draft'] ?? 0), $checkIn, $checkOut, $guestFilter); ?><?php if (! $filtered) :
               ?><div class="empty-state"><span>⌕</span><h2>No homestays found</h2><p>Try another location, budget or facility selection.</p><a class="button button-dark" href="?page=stays<?= ! empty($_GET['draft']) ? '&draft=' . (int) $_GET['draft'] : ''?>">Clear filters</a></div><?php endif;?></div></section>
 </main>

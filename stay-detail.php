@@ -2,8 +2,11 @@
 // 显示单个房源的资料和预订入口。 / Show one homestay's details and booking entry.
 // 功能：确认房源照片路径有效，否则使用占位图。输入：照片路径。输出：可显示的路径。
 // Purpose: Check a listing photo path or use the placeholder. Input: photo path. Output: displayable path.
+// 主路由提供房源和图片资料。 / The main router provides the listing and photo data.
+global $stay, $stayImages, $all, $pdo;
 $detailPhoto = static function (string $path): string {
-    if (preg_match('~^https?://~i', $path) || is_file(__DIR__ . '/' . ltrim($path, '/'))) return $path;
+    if (preg_match('~^https?://~i', $path) || is_file(__DIR__ . '/' . ltrim($path, '/')))
+        return $path;
     return 'assets/homestay-placeholder.svg';
 };
 $detailPhotos = array_slice($stayImages ?: [$stay['image']], 0, 5);

@@ -64,7 +64,7 @@
 
 - `README.md`：XAMPP 安装步骤、演示账号说明和功能范围。
 - `docs/mockup-screen-guide.md`：38 个画面的标题、说明和截图建议。
-- `docs/issue-audit.md`：把队友的 16 项问题清单对照目前实现，并单独标注原文件没有说明的 Home Screen 01–04。
+- `.editorconfig`：统一 PHP 使用 4 个空格缩进，其他前端和 SQL 文件使用 2 个空格缩进。
 - `.gitignore`：说明哪些本机资料不应进入 Git，例如 `.env`。
 - `.htaccess`：Apache 的目录访问规则，也会阻止浏览器直接读取 `.env`。
 - `.env`：本机数据库或 Gemini 设置。它不应发给队友或放进作业 ZIP；他们可以按自己的电脑设置环境。

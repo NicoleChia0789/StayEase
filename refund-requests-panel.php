@@ -1,6 +1,8 @@
 <?php
 // 员工可在这里查看取消退款申请，并分开处理审核与退款完成状态。
 // Staff can review cancellation refunds and record approval separately from completion.
+// 共用数据库连接由主路由提供。 / The main router provides the shared database connection.
+global $pdo;
 $refundRequests = [];
 if ($pdo) {
     $bookingFilter = max(0, (int) ($_GET['booking_id'] ?? 0));
