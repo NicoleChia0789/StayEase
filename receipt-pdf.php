@@ -1,4 +1,5 @@
 <?php
+
 // 生成一页式付款收据 PDF。 / Create a one-page payment receipt without extra libraries.
 $paymentId = (int) ($_GET["id"] ?? 0);
 $q = $pdo
@@ -6,7 +7,7 @@ $q = $pdo
         "SELECT p.*,b.user_id,b.booking_id,b.check_in,b.check_out,b.guests,b.total_price,b.room_total,b.rule_discount,b.promo_discount,u.full_name customer,u.phone customer_phone,h.name homestay,h.address,h.check_in_time,h.check_out_time FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE p.payment_id=? AND (b.user_id=? OR ?)",
     )
     : null;
-if (!$q) {
+if (! $q) {
     http_response_code(503);
     exit("StayEase database is unavailable.");
 }
@@ -17,8 +18,8 @@ $q->execute([
 ]);
 $receipt = $q->fetch();
 if (
-    !$receipt ||
-    !in_array(
+    ! $receipt ||
+    ! in_array(
         $receipt["status"],
         ["Paid", "Refunded", "Partially Refunded"],
         true,

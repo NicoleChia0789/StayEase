@@ -595,6 +595,8 @@ document.addEventListener("DOMContentLoaded", () => {
                             });
                         } catch {}
                         const total = Math.max(0, room - discount);
+                        // 功能：把报价总额格式化成马币文字。输入：金额数字。输出：格式化货币文字。
+                        // Purpose: Format the quoted total as MYR. Input: amount. Output: formatted currency text.
                         const format = (value) =>
                             new Intl.NumberFormat("en-MY", {
                                 style: "currency",
@@ -1133,6 +1135,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const description = document.querySelector("#description-text");
     const descriptionCount = document.querySelector("[data-description-count]");
     if (description && descriptionCount) {
+        // 功能：更新描述文字的字数。输入：无（读取描述栏位）。输出：无（更新字数提示）。
+        // Purpose: Update the description character count. Input: none (reads the field). Output: none (updates the hint).
         const updateCount = () =>
             (descriptionCount.textContent = String(description.value.length));
         description.addEventListener("input", updateCount);

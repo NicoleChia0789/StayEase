@@ -1,4 +1,5 @@
 <?php
+
 // 负责把房源资料和照片送到 Gemini。 / Sends homestay details and photos to Gemini.
 declare(strict_types=1);
 
@@ -36,18 +37,18 @@ function stayease_resize_photo(array $file): array
             rtrim($stagedRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR,
         ) &&
         is_file($stagedPath);
-    if (!$tmp || (!is_uploaded_file($tmp) && !$trustedStagedFile)) {
+    if (! $tmp || (! is_uploaded_file($tmp) && ! $trustedStagedFile)) {
         throw new RuntimeException("The uploaded photo could not be verified.");
     }
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $mime = $finfo->file($tmp);
     $allowed = ["image/jpeg", "image/png", "image/webp"];
-    if (!in_array($mime, $allowed, true)) {
+    if (! in_array($mime, $allowed, true)) {
         throw new RuntimeException("Use JPG, PNG or WebP photos only.");
     }
     $info = @getimagesize($tmp);
     if (
-        !$info ||
+        ! $info ||
         $info[0] < 1 ||
         $info[1] < 1 ||
         $info[0] > 12000 ||
@@ -62,8 +63,8 @@ function stayease_resize_photo(array $file): array
         throw new RuntimeException("A photo could not be read by the server.");
     }
     if (
-        !function_exists("imagecreatefromstring") ||
-        !function_exists("imagecopyresampled")
+        ! function_exists("imagecreatefromstring") ||
+        ! function_exists("imagecopyresampled")
     ) {
         return [
             "inline_data" => [
@@ -73,7 +74,7 @@ function stayease_resize_photo(array $file): array
         ];
     }
     $source = @imagecreatefromstring($bytes);
-    if (!$source) {
+    if (! $source) {
         throw new RuntimeException("One photo could not be decoded.");
     }
     $scale = min(1, 1280 / max($info[0], $info[1]));
@@ -99,7 +100,7 @@ function stayease_resize_photo(array $file): array
     $jpeg = ob_get_clean();
     imagedestroy($source);
     imagedestroy($resized);
-    if (!$written || !$jpeg) {
+    if (! $written || ! $jpeg) {
         throw new RuntimeException("A photo could not be resized.");
     }
     return [
@@ -133,7 +134,7 @@ function generate_homestay_description(
     $tmpNames = $photoFiles["tmp_name"] ?? [];
     $errors = $photoFiles["error"] ?? [];
     $sizes = $photoFiles["size"] ?? [];
-    if (!is_array($names) || count($names) < 1 || count($names) > 5) {
+    if (! is_array($names) || count($names) < 1 || count($names) > 5) {
         throw new RuntimeException("Select 1 to 5 homestay photos.");
     }
     $total = 0;
@@ -171,13 +172,12 @@ function generate_homestay_description(
             ? mb_substr(strip_tags($notes), 0, 600)
             : substr(strip_tags($notes), 0, 600),
     );
-    if (!in_array($tone, ["Friendly", "Professional", "Relaxed"], true)) {
+    if (! in_array($tone, ["Friendly", "Professional", "Relaxed"], true)) {
         $tone = "Friendly";
     }
     $facts = [];
     foreach (
-        ["name" => "Property name", "city" => "City / area", "state" => "State"]
-        as $key => $label
+        ["name" => "Property name", "city" => "City / area", "state" => "State"] as $key => $label
     ) {
         if (trim((string) ($home[$key] ?? "")) !== "") {
             $facts[] = $label . ": " . trim((string) $home[$key]);
@@ -188,8 +188,7 @@ function generate_homestay_description(
             "bedrooms" => "Bedrooms",
             "bathrooms" => "Bathrooms",
             "capacity" => "Guest capacity",
-        ]
-        as $key => $label
+        ] as $key => $label
     ) {
         $value = trim((string) ($home[$key] ?? ""));
         if ($value !== "" && (float) $value > 0) {
@@ -216,7 +215,7 @@ function generate_homestay_description(
             : "No name, location, counts, or verified facilities supplied yet.");
     $parts = [["text" => $prompt], ...$images];
     $model = app_setting("GEMINI_MODEL", "gemini-3.5-flash-lite");
-    if (!preg_match('/^[A-Za-z0-9._-]{2,80}$/', $model)) {
+    if (! preg_match('/^[A-Za-z0-9._-]{2,80}$/', $model)) {
         $model = "gemini-3.5-flash-lite";
     }
     if ($model === "gemini-2.5-flash") {
@@ -333,7 +332,7 @@ function generate_homestay_description(
     }
     $result = json_decode(trim($text), true);
     if (
-        !is_array($result) ||
+        ! is_array($result) ||
         trim((string) ($result["description"] ?? "")) === ""
     ) {
         error_log(
@@ -355,7 +354,7 @@ function generate_homestay_description(
     }
     // 检查 AI 回传的数字是否在允许范围内。 / Keep only numeric suggestions in the allowed range.
     $count = static function ($value, $minimum, $maximum) {
-        if ($value === null || $value === "" || !is_numeric($value)) {
+        if ($value === null || $value === "" || ! is_numeric($value)) {
             return null;
         }
         $number = (float) $value;
