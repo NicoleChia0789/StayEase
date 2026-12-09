@@ -6151,6 +6151,119 @@ textarea:focus-visible {
 .payment-detail-sheet .receipt-breakdown {
     padding-bottom: 24px;
 }
+
+/* Keep the customer receipt list inside its panel without sideways scrolling. */
+.receipt-list-panel {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.receipt-list-panel .mock-table-wrap {
+    width: 100%;
+    min-width: 0;
+    overflow: visible;
+}
+
+.receipt-list-panel .mock-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+}
+
+.receipt-list-panel .mock-table th,
+.receipt-list-panel .mock-table td {
+    padding: 14px 10px;
+    overflow-wrap: anywhere;
+}
+
+.receipt-list-panel .mock-table th {
+    white-space: nowrap;
+}
+
+.receipt-list-panel .mock-table td {
+    white-space: normal;
+}
+
+.receipt-list-panel .mock-table th:nth-child(1) { width: 10%; }
+.receipt-list-panel .mock-table th:nth-child(2) { width: 20%; }
+.receipt-list-panel .mock-table th:nth-child(3) { width: 9%; }
+.receipt-list-panel .mock-table th:nth-child(4) { width: 16%; }
+.receipt-list-panel .mock-table th:nth-child(5) { width: 11%; }
+.receipt-list-panel .mock-table th:nth-child(6) { width: 12%; }
+.receipt-list-panel .mock-table th:nth-child(7) { width: 8%; }
+.receipt-list-panel .mock-table th:nth-child(8) { width: 14%; }
+
+.receipt-list-panel .mock-table td:first-child {
+    white-space: nowrap;
+}
+
+.receipt-list-panel .mock-table td:last-child .mock-button {
+    width: auto;
+    min-width: 0;
+    white-space: nowrap;
+    text-align: center;
+    padding: 8px 12px;
+}
+
+@media (max-width: 900px) {
+    .receipt-list-panel .mock-table,
+    .receipt-list-panel .mock-table tbody,
+    .receipt-list-panel .mock-table tr,
+    .receipt-list-panel .mock-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .receipt-list-panel .mock-table thead {
+        display: none;
+    }
+
+    .receipt-list-panel .mock-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0 16px;
+        padding: 12px 0;
+        border-bottom: 1px solid #d8d0be;
+    }
+
+    .receipt-list-panel .mock-table td {
+        padding: 8px 4px;
+        border: 0;
+    }
+
+    .receipt-list-panel .mock-table td::before {
+        display: block;
+        margin-bottom: 3px;
+        color: #69766c;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .receipt-list-panel .mock-table td:nth-child(1)::before { content: "Receipt"; }
+    .receipt-list-panel .mock-table td:nth-child(2)::before { content: "Homestay"; }
+    .receipt-list-panel .mock-table td:nth-child(3)::before { content: "Booking"; }
+    .receipt-list-panel .mock-table td:nth-child(4)::before { content: "Stay dates"; }
+    .receipt-list-panel .mock-table td:nth-child(5)::before { content: "Method"; }
+    .receipt-list-panel .mock-table td:nth-child(6)::before { content: "Amount"; }
+    .receipt-list-panel .mock-table td:nth-child(7)::before { content: "Status"; }
+
+    .receipt-list-panel .mock-table td:last-child::before {
+        content: "";
+        display: none;
+    }
+
+    .receipt-list-panel .mock-table td:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .receipt-list-panel .mock-table td:last-child .mock-button {
+        width: auto;
+        min-width: 125px;
+    }
+}
 .payment-detail-sheet .payment-detail-note {
     margin: 18px 36px 0;
     padding: 18px 20px;

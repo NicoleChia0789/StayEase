@@ -332,7 +332,7 @@ if ((float) $receipt["refund_amount"] > 0) {
 }
 $rule(48, 88, 564, 88, [0.82, 0.79, 0.72]);
 $text("Thank you for choosing StayEase.", 48, 68, 10, "F2", [0.11, 0.21, 0.17]);
-$rightText("Coursework demonstration · simulated payment", 564, 68, 8, "F1", [
+$rightText("StayEase payment record · no money transferred", 564, 68, 8, "F1", [
     0.45,
     0.48,
     0.44,
