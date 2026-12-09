@@ -239,57 +239,74 @@ function generate_homestay_description(
     if ($payload === false) {
         throw new RuntimeException("The AI request could not be prepared.");
     }
-    $response = false;
-    $status = 0;
-    $transportError = "";
-    if (function_exists("curl_init")) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => 75,
-            CURLOPT_HTTPHEADER => [
-                "Content-Type: application/json",
-                "x-goog-api-key: " . $apiKey,
-            ],
-            CURLOPT_POSTFIELDS => $payload,
-        ]);
-        $response = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        if ($response === false) {
-            $transportError = curl_error($ch);
-        }
-        curl_close($ch);
-    } elseif (ini_get("allow_url_fopen")) {
-        $ssl = ["verify_peer" => true, "verify_peer_name" => true];
-        $ca = ini_get("openssl.cafile");
-        if ($ca && is_file($ca)) {
-            $ssl["cafile"] = $ca;
-        }
-        $context = stream_context_create([
-            "http" => [
-                "method" => "POST",
-                "header" => "Content-Type: application/json\r\nx-goog-api-key: {$apiKey}\r\n",
-                "content" => $payload,
-                "timeout" => 75,
-                "ignore_errors" => true,
-            ],
-            "ssl" => $ssl,
-        ]);
-        $response = @file_get_contents($url, false, $context);
-        foreach ($http_response_header ?? [] as $header) {
-            if (preg_match("/^HTTP\/\S+\s+(\d{3})/", $header, $match)) {
-                $status = (int) $match[1];
+    // 短暂服务器故障时自动重试一次，避免用户重新填写资料。
+    // Retry once after a temporary server failure so the user keeps their form.
+    $sendRequest = static function () use ($url, $payload, $apiKey): array {
+        $response = false;
+        $status = 0;
+        $transportError = "";
+
+        if (function_exists("curl_init")) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 75,
+                CURLOPT_HTTPHEADER => [
+                    "Content-Type: application/json",
+                    "x-goog-api-key: " . $apiKey,
+                ],
+                CURLOPT_POSTFIELDS => $payload,
+            ]);
+            $response = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            if ($response === false) {
+                $transportError = curl_error($ch);
             }
+            curl_close($ch);
+        } elseif (ini_get("allow_url_fopen")) {
+            $ssl = ["verify_peer" => true, "verify_peer_name" => true];
+            $ca = ini_get("openssl.cafile");
+            if ($ca && is_file($ca)) {
+                $ssl["cafile"] = $ca;
+            }
+            $context = stream_context_create([
+                "http" => [
+                    "method" => "POST",
+                    "header" => "Content-Type: application/json\r\nx-goog-api-key: {$apiKey}\r\n",
+                    "content" => $payload,
+                    "timeout" => 75,
+                    "ignore_errors" => true,
+                ],
+                "ssl" => $ssl,
+            ]);
+            $response = @file_get_contents($url, false, $context);
+            foreach ($http_response_header ?? [] as $header) {
+                if (preg_match("/^HTTP\/\S+\s+(\d{3})/", $header, $match)) {
+                    $status = (int) $match[1];
+                }
+            }
+            if ($response === false) {
+                $transportError = "PHP HTTPS stream could not connect";
+            }
+        } else {
+            throw new RuntimeException(
+                "PHP is missing HTTPS request support. Enable cURL or allow_url_fopen, then restart Apache.",
+            );
         }
-        if ($response === false) {
-            $transportError = "PHP HTTPS stream could not connect";
+
+        return [$response, $status, $transportError];
+    };
+
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        [$response, $status, $transportError] = $sendRequest();
+        $temporaryFailure = in_array($status, [500, 502, 503, 504], true);
+        if ($attempt === 0 && $temporaryFailure) {
+            usleep(700000);
+            continue;
         }
-    } else {
-        throw new RuntimeException(
-            "PHP is missing HTTPS request support. Enable cURL or allow_url_fopen, then restart Apache.",
-        );
+        break;
     }
     if ($response === false || $status < 200 || $status >= 300) {
         error_log(

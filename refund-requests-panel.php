@@ -7,7 +7,7 @@ $refundRequests = [];
 if ($pdo) {
     $bookingFilter = max(0, (int) ($_GET['booking_id'] ?? 0));
     $customerFilter = max(0, (int) ($_GET['customer_id'] ?? 0));
-    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY FIELD(r.status,'Pending Approval','Approved','Rejected','Refunded','No Refund Due'),r.requested_at DESC");
+    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.closed_at IS NULL AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY FIELD(r.status,'Pending Approval','Approved','Rejected','Refunded','No Refund Due'),r.requested_at DESC");
     $query->execute([$bookingFilter, $bookingFilter, $customerFilter, $customerFilter]);
     $refundRequests = $query->fetchAll();
 }
@@ -37,6 +37,13 @@ if ($pdo) {
           </form>
         <?php elseif ($request['status'] === 'No Refund Due') :
             ?><p class="refund-decision-note">No staff action is needed under the cancellation policy.</p><?php endif;?>
+        <?php if (in_array($request['status'], ['Refunded', 'Rejected', 'No Refund Due'], true)) : ?>
+          <form method="post" class="refund-close-form" onsubmit="return confirm('Close this completed request? Its payment and booking details will remain available.');">
+            <input type="hidden" name="action" value="close_refund_request">
+            <input type="hidden" name="refund_request_id" value="<?= (int) $request['refund_request_id']?>">
+            <button class="mock-button outline">Close completed request</button>
+          </form>
+        <?php endif;?>
       </article>
     <?php endforeach;?>
     <?php if (! $refundRequests) :

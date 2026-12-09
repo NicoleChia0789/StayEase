@@ -87,7 +87,10 @@ function db(): ?PDO {
             $pdo->exec("ALTER TABLE payments MODIFY status ENUM('Pending','Paid','Rejected','Void','Refunded','Partially Refunded') NOT NULL DEFAULT 'Pending'");
         $pdo->exec("CREATE TABLE IF NOT EXISTS payment_refund_log (refund_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, payment_id INT UNSIGNED NOT NULL, staff_id INT UNSIGNED NOT NULL, amount DECIMAL(10,2) NOT NULL, reason VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_refund_log_payment (payment_id), CONSTRAINT fk_refund_log_payment FOREIGN KEY (payment_id) REFERENCES payments(payment_id) ON DELETE CASCADE, CONSTRAINT fk_refund_log_staff FOREIGN KEY (staff_id) REFERENCES users(user_id), CONSTRAINT chk_refund_log_amount CHECK (amount > 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         // 退款申请与实际退款分开保存；Approved 代表获批，只有员工确认已实际退回后才会变成 Refunded。
-        $pdo->exec("CREATE TABLE IF NOT EXISTS booking_refund_requests (refund_request_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, booking_id INT UNSIGNED NOT NULL, cancellation_reason VARCHAR(255) NOT NULL, requested_amount DECIMAL(10,2) NOT NULL DEFAULT 0, status ENUM('Pending Approval','Approved','Rejected','Refunded','No Refund Due') NOT NULL DEFAULT 'Pending Approval', decision_reason VARCHAR(255) NULL, requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, processed_by INT UNSIGNED NULL, processed_at DATETIME NULL, UNIQUE KEY uq_refund_request_booking (booking_id), KEY idx_refund_request_status (status), CONSTRAINT fk_refund_request_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE, CONSTRAINT fk_refund_request_decider FOREIGN KEY (decided_by) REFERENCES users(user_id), CONSTRAINT fk_refund_request_processor FOREIGN KEY (processed_by) REFERENCES users(user_id), CONSTRAINT chk_refund_request_amount CHECK (requested_amount >= 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS booking_refund_requests (refund_request_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, booking_id INT UNSIGNED NOT NULL, cancellation_reason VARCHAR(255) NOT NULL, requested_amount DECIMAL(10,2) NOT NULL DEFAULT 0, status ENUM('Pending Approval','Approved','Rejected','Refunded','No Refund Due') NOT NULL DEFAULT 'Pending Approval', decision_reason VARCHAR(255) NULL, requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, processed_by INT UNSIGNED NULL, processed_at DATETIME NULL, closed_at DATETIME NULL, UNIQUE KEY uq_refund_request_booking (booking_id), KEY idx_refund_request_status (status), CONSTRAINT fk_refund_request_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE, CONSTRAINT fk_refund_request_decider FOREIGN KEY (decided_by) REFERENCES users(user_id), CONSTRAINT fk_refund_request_processor FOREIGN KEY (processed_by) REFERENCES users(user_id), CONSTRAINT chk_refund_request_amount CHECK (requested_amount >= 0)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        if (! $pdo->query("SHOW COLUMNS FROM booking_refund_requests LIKE 'closed_at'")->fetch()) {
+            $pdo->exec('ALTER TABLE booking_refund_requests ADD COLUMN closed_at DATETIME NULL AFTER processed_at');
+        }
         $pdo->exec("CREATE TABLE IF NOT EXISTS review_moderation_log (log_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, review_id INT UNSIGNED NOT NULL, action ENUM('Hidden','Visible') NOT NULL, reason VARCHAR(255) NULL, staff_id INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_review_moderation_review (review_id), CONSTRAINT fk_review_moderation_review FOREIGN KEY (review_id) REFERENCES reviews(review_id), CONSTRAINT fk_review_moderation_staff FOREIGN KEY (staff_id) REFERENCES users(user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         return $pdo;
     } catch (Throwable $e) {
@@ -529,10 +532,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'login') {
         $email = strtolower(trim($_POST['email'] ?? ''));
         $password = $_POST['password'] ?? '';
+        $loginError = 'Email address was not found or is inactive.';
         if ($pdo) {
             $st = $pdo->prepare('SELECT user_id,full_name,email,password_hash,role,status FROM users WHERE email=?');
             $st->execute([$email]);
             $u = $st->fetch();
+            if ($u && $u['status'] === 'Active') {
+                $loginError = 'Password is incorrect.';
+            }
         } else
             $u = null;
         if ($u && $u['status'] === 'Active' && password_verify($password, $u['password_hash'])) {
@@ -561,7 +568,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $next = '?' . http_build_query($allowed);
                 }} go($next ?: ($u['role'] === 'Staff' ? '?page=customers' : '?'));
         }
-        flash('Email or password is incorrect, or this account is inactive.', 'error');
+        // 登录失败时指出对应字段，方便顾客检查输入。
+        // Identify the field that needs attention after a failed sign-in.
+        flash($loginError, 'error');
         go('?page=login');
     }
     if ($action === 'register') {

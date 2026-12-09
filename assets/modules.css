@@ -4330,6 +4330,11 @@ a:focus-visible {
     justify-content: flex-end;
     margin: 0;
 }
+.refund-close-form {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0;
+}
 .refund-process-form {
     grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -5475,7 +5480,8 @@ textarea:focus-visible {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 226px;
 }
 .booking-row-actions form {
     margin: 0;
@@ -5499,6 +5505,7 @@ textarea:focus-visible {
     .booking-row-actions {
         align-items: stretch;
         flex-direction: column;
+        min-width: 0;
     }
     .booking-row-actions .mock-button {
         width: 100%;
@@ -6311,6 +6318,9 @@ textarea:focus-visible {
     flex-wrap: wrap;
     gap: 12px;
 }
+.booking-filter-row {
+    align-items: end;
+}
 .booking-filter-row > input[name="q"],
 .staff-payment-filters > input[name="q"] {
     flex: 1 1 240px;
@@ -6372,6 +6382,11 @@ textarea:focus-visible {
     .staff-payment-filters > * {
         width: 100%;
         min-width: 0;
+    }
+}
+@media (max-width: 700px) {
+    .booking-row-actions {
+        flex-wrap: wrap;
     }
 }
 .customer-calendar-day.past-day,

@@ -201,14 +201,14 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
  * Output: none; redirects or displays the action result / 输出：无；会跳转或显示处理结果。
  */
 function handle_module_action(string $action, ?PDO $pdo): void {
-    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
+    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
     if (! in_array($action, $actions, true))
         return;
     if (! current_user()) {
         flash('Sign in to continue.', 'error');
         go('?page=login');
     }
-    $staffActions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'change_booking_status', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'create_block', 'update_block', 'remove_block', 'moderate_review', 'reply_review'];
+    $staffActions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'change_booking_status', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'moderate_review', 'reply_review'];
     if (in_array($action, $staffActions, true) && current_user()['role'] !== 'Staff') {
         http_response_code(403);
         exit('Staff access only.');
@@ -949,6 +949,13 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q->execute([$decision, $decisionReason ?: null, current_user()['user_id'], $requestId]);
             $pdo->commit();
             flash($decision === 'Approved' ? 'Refund approved. Record it as Refunded only after the money has actually been returned.' : 'Refund request rejected; the booking remains cancelled and the original payment record stays available.');
+            go('?page=payments-admin#refund-requests');
+        }
+        if ($action === 'close_refund_request') {
+            $requestId = (int) ($_POST['refund_request_id'] ?? 0);
+            $q = $pdo->prepare("UPDATE booking_refund_requests SET closed_at=NOW() WHERE refund_request_id=? AND closed_at IS NULL AND status IN ('Refunded','Rejected','No Refund Due')");
+            $q->execute([$requestId]);
+            flash($q->rowCount() ? 'Completed refund request closed. Its details remain in the booking and payment records.' : 'This request is not ready to close.', $q->rowCount() ? 'success' : 'error');
             go('?page=payments-admin#refund-requests');
         }
         if ($action === 'record_approved_refund') {
