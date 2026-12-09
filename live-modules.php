@@ -66,6 +66,8 @@ if ($pdo && $id) {
             $q->execute([$id, current_user()['user_id'], current_user()['role'] === 'Staff']);
             $livePayment = $q->fetch() ?: null;
             if ($livePayment) {
+                if (($livePayment['remarks'] ?? '') === 'Awaiting customer payment selection.')
+                    $livePayment['payment_method'] = 'Choose at checkout';
                 $rq = $pdo->prepare('SELECT l.*,u.full_name staff_name FROM payment_refund_log l JOIN users u ON u.user_id=l.staff_id WHERE l.payment_id=? ORDER BY l.created_at,l.refund_id');
                 $rq->execute([$id]);
                 $refundHistory = $rq->fetchAll();
@@ -580,14 +582,24 @@ if ($liveBooking) {
                 $q = $pdo->prepare("SELECT b.booking_id,b.total_price,b.status,b.cancel_reason,h.name homestay,(SELECT COUNT(*) FROM payments pc WHERE pc.booking_id=b.booking_id AND pc.status IN ('Paid','Partially Refunded','Refunded')) payment_record_count,COALESCE((SELECT SUM(p.amount-p.refund_amount) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')),0) paid,(SELECT COUNT(*) FROM payments pp WHERE pp.booking_id=b.booking_id AND pp.status='Pending') pending_payment FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND b.booking_id=?");
                 $q->execute([current_user()['user_id'], $selectedBooking]);
                 $myBookings = $q->fetchAll();
-                $q = $pdo->prepare('SELECT p.payment_id,p.amount,p.payment_method,p.status,p.created_at,p.paid_at FROM payments p JOIN bookings b ON b.booking_id=p.booking_id WHERE b.user_id=? AND b.booking_id=? ORDER BY p.created_at DESC,p.payment_id DESC');
+                $q = $pdo->prepare('SELECT p.payment_id,p.amount,p.payment_method,p.status,p.remarks,p.created_at,p.paid_at FROM payments p JOIN bookings b ON b.booking_id=p.booking_id WHERE b.user_id=? AND b.booking_id=? ORDER BY p.created_at DESC,p.payment_id DESC');
                 $q->execute([current_user()['user_id'], $selectedBooking]);
                 $bookingPaymentRows = $q->fetchAll();
+                foreach ($bookingPaymentRows as &$paymentRow) {
+                    if (($paymentRow['remarks'] ?? '') === 'Awaiting customer payment selection.')
+                        $paymentRow['payment_method'] = 'Choose at checkout';
+                }
+                unset($paymentRow);
             }
             if ($pdo && ! $selectedBooking) {
                 $q = $pdo->prepare("SELECT p.*,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND (p.remarks IS NULL OR p.remarks NOT LIKE 'Demo assignment fixture%') ORDER BY p.created_at DESC");
                 $q->execute([current_user()['user_id']]);
                 $myPayments = $q->fetchAll();
+                foreach ($myPayments as &$paymentRow) {
+                    if (($paymentRow['remarks'] ?? '') === 'Awaiting customer payment selection.')
+                        $paymentRow['payment_method'] = 'Choose at checkout';
+                }
+                unset($paymentRow);
             }
             $selectedBookingStatus = (string) ($myBookings[0]['status'] ?? '');
             ?>
@@ -601,7 +613,7 @@ if ($liveBooking) {
                 $due = max(0, (float) $b['total_price'] - (float) $b['paid']);if (in_array($b['status'], ['Checked-out', 'Cancelled'], true)) :
                     ?><section class="mock-panel booking-payment-history"><h2><?= esc($b['homestay'])?> · Booking #<?= (int) $b['booking_id']?></h2><p>Status: <b><?= esc($b['status'])?></b> · Payment records for this booking.</p><?php if ($b['status'] === 'Cancelled') :
                         ?><p class="booking-cancel-reason"><b>Cancellation reason:</b> <?= esc($b['cancel_reason'] ?: 'No reason was recorded.')?></p><?php endif;?><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>REFERENCE</th><th>AMOUNT</th><th>METHOD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($bookingPaymentRows as $paymentRow) :
-                            ?><tr><td>#PAY-<?= str_pad((string) $paymentRow['payment_id'], 6, '0', STR_PAD_LEFT)?></td><td><?= money_precise($paymentRow['amount'])?></td><td><?= esc($paymentRow['payment_method'])?></td><td><span class="payment-status <?= strtolower(esc($paymentRow['status']))?>"><?= esc($paymentRow['status'])?></span></td><td><?php if ($b['status'] === 'Checked-out' && in_array($paymentRow['status'], ['Paid', 'Partially Refunded', 'Refunded'], true)) :
+                            ?><tr><td>#PAY-<?= str_pad((string) $paymentRow['payment_id'], 6, '0', STR_PAD_LEFT)?></td><td><?= money_precise($paymentRow['amount'])?></td><td><?= $paymentRow['remarks'] === 'Awaiting customer payment selection.' ? 'Choose at checkout' : esc($paymentRow['payment_method'])?></td><td><span class="payment-status <?= strtolower(esc($paymentRow['status']))?>"><?= esc($paymentRow['status'])?></span></td><td><?php if ($b['status'] === 'Checked-out' && in_array($paymentRow['status'], ['Paid', 'Partially Refunded', 'Refunded'], true)) :
                                 ?><a class="mock-button outline table-action-button" href="?page=receipt&amp;id=<?= (int) $paymentRow['payment_id']?>">View receipt</a><?php else :
                                     ?><a class="mock-button outline table-action-button" href="?page=payment-detail&amp;id=<?= (int) $paymentRow['payment_id']?>">Payment details</a><?php endif;?></td></tr><?php endforeach;?><?php if (! $bookingPaymentRows) :
                                         ?><tr><td colspan="5">No payment records for this booking yet.</td></tr><?php endif;?></tbody></table></div><?php if ($b['status'] === 'Cancelled' && (int) $b['payment_record_count'] === 0) :
@@ -655,6 +667,11 @@ endif;?>
         $q = $pdo->prepare('SELECT p.*,b.user_id,b.booking_id,u.full_name customer,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id' . $paymentWhere . ' ORDER BY p.created_at DESC LIMIT ' . $paymentPerPage . ' OFFSET ' . $paymentOffset);
         $q->execute($paymentParams);
         $payments = $q->fetchAll();
+        foreach ($payments as &$paymentRow) {
+            if (($paymentRow['remarks'] ?? '') === 'Awaiting customer payment selection.')
+                $paymentRow['payment_method'] = 'Choose at checkout';
+        }
+        unset($paymentRow);
     }?><div class="screen-title"><div><span class="eyebrow">PAYMENT MANAGEMENT</span><h1><?= $paymentBookingFilter ? 'Payments for booking #' . $paymentBookingFilter : ($paymentCustomerFilter ? 'Payments for selected customer' : 'Payment records')?></h1><p>Review payment status and recorded refunds for each booking.</p></div></div><form class="toolbar-row staff-payment-filters" method="get"><input type="hidden" name="page" value="payments-admin"><input name="q" value="<?= esc($paymentSearch)?>" placeholder="Search payment, booking, customer or homestay"><select name="status"><option value="">All payment statuses</option><?php foreach (['Pending', 'Paid', 'Partially Refunded', 'Refunded', 'Void'] as $state) :
             ?><option value="<?= esc($state)?>" <?= $paymentStatusFilter === $state ? 'selected' : ''?>><?= esc($state)?></option><?php endforeach;?></select><?php if ($paymentBookingFilter) :
                 ?><input type="hidden" name="booking_id" value="<?= $paymentBookingFilter?>"><?php endif;?><select name="customer_id"><option value="0">All customers</option><?php foreach ($paymentCustomers as $customer) :
@@ -662,7 +679,7 @@ endif;?>
                         ?><a class="mock-button outline" href="?page=payments-admin<?= $paymentBookingFilter ? '&amp;booking_id=' . $paymentBookingFilter : ''?>">Clear filters</a><?php endif;?></form>
 <?php require __DIR__ . '/refund-requests-panel.php'; ?>
 <section class="mock-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>PAYMENT</th><th>BOOKING / CUSTOMER</th><th>AMOUNT</th><th>METHOD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($payments as $p) :
-    ?><tr><td>#<?= (int) $p['payment_id']?></td><td>#<?= (int) $p['booking_id']?> · <?= esc($p['customer'])?></td><td><?= money_precise($p['amount'])?></td><td><?= esc($p['payment_method'] . ' ' . $p['reference_no'])?></td><td><span class="payment-status <?= strtolower(esc($p['status']))?>"><?= esc($p['status'])?></span></td><td class="table-actions"><a class="mock-button outline table-action-button" href="?page=payment-detail&amp;id=<?= (int) $p['payment_id']?>">View details</a></td></tr><?php endforeach;?><?php if (! $payments) :
+    ?><tr><td>#<?= (int) $p['payment_id']?></td><td>#<?= (int) $p['booking_id']?> · <?= esc($p['customer'])?></td><td><?= money_precise($p['amount'])?></td><td><?= $p['remarks'] === 'Awaiting customer payment selection.' ? 'Choose at checkout' : esc(trim($p['payment_method'] . ' ' . $p['reference_no']))?></td><td><span class="payment-status <?= strtolower(esc($p['status']))?>"><?= esc($p['status'])?></span></td><td class="table-actions"><a class="mock-button outline table-action-button" href="?page=payment-detail&amp;id=<?= (int) $p['payment_id']?>">View details</a></td></tr><?php endforeach;?><?php if (! $payments) :
             ?><tr><td colspan="6"><?= $paymentBookingFilter ? 'No payment records for this booking yet.' : 'No payment records yet.'?></td></tr><?php endif;?></tbody></table></div><div class="table-pagination"><span><?= $paymentTotal?> payments · Page <?= $paymentPage?> of <?= $paymentPages?></span><div><?php if ($paymentPage > 1) :
                 ?><a class="mock-button outline" href="?<?= esc(http_build_query(array_merge($_GET, ['p' => $paymentPage - 1])))?>">Previous</a><?php endif;?><?php if ($paymentPage < $paymentPages) :
                     ?><a class="mock-button outline" href="?<?= esc(http_build_query(array_merge($_GET, ['p' => $paymentPage + 1])))?>">Next</a><?php endif;?></div></div></section>

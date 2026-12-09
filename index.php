@@ -92,6 +92,15 @@ function db(): ?PDO {
             $pdo->exec('ALTER TABLE booking_refund_requests ADD COLUMN closed_at DATETIME NULL AFTER processed_at');
         }
         $pdo->exec("CREATE TABLE IF NOT EXISTS review_moderation_log (log_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, review_id INT UNSIGNED NOT NULL, action ENUM('Hidden','Visible') NOT NULL, reason VARCHAR(255) NULL, staff_id INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_review_moderation_review (review_id), CONSTRAINT fk_review_moderation_review FOREIGN KEY (review_id) REFERENCES reviews(review_id), CONSTRAINT fk_review_moderation_staff FOREIGN KEY (staff_id) REFERENCES users(user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // 为旧的未付款订单补上待付款记录；已有任何付款记录的订单不会重复建立。
+        // Backfill pending payment rows for unpaid bookings; bookings with any payment history are skipped.
+        $pdo->exec("INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
+            SELECT b.booking_id,b.total_price,'Full','Other','Pending','Awaiting customer payment selection.'
+            FROM bookings b
+            WHERE b.status='Pending' AND b.total_price>0
+            AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id)");
+
         return $pdo;
     } catch (Throwable $e) {
         $pdo = null;
