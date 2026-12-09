@@ -594,26 +594,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if ($action === 'forgot_password') {
-        // 忘记密码接受本地或国际号码格式，并统一后再比对。
-        // Accept local or international formats and normalize before matching.
+        // 忘记密码时用邮箱找到顾客账号并更新密码。
+        // Find the customer account by email and update its password.
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-        $phone = normalize_malaysia_phone((string) ($_POST['phone'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
         $confirm = (string) ($_POST['confirm_password'] ?? '');
-        if (! $pdo || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $phone || strlen($password) < 8 || $password !== $confirm) {
-            flash('Check the email, phone format, and matching passwords (at least 8 characters).', 'error');
-            go('?page=forgot-password');}
-        $q = $pdo->prepare("SELECT user_id,phone FROM users WHERE LOWER(email)=? AND role='User' AND status='Active' LIMIT 1");
+        if (! $pdo || ! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || $password !== $confirm) {
+            flash('Enter a valid email and matching passwords with at least 8 characters.', 'error');
+            go('?page=forgot-password');
+        }
+
+        $q = $pdo->prepare("SELECT user_id FROM users WHERE LOWER(email)=? AND role='User' AND status='Active' LIMIT 1");
         $q->execute([$email]);
         $account = $q->fetch();
-        $storedPhone = $account ? normalize_malaysia_phone((string) $account['phone']) : null;
-        if ($account && $storedPhone === $phone) {
+
+        if ($account) {
             $save = $pdo->prepare('UPDATE users SET password_hash=? WHERE user_id=?');
             $save->execute([password_hash($password, PASSWORD_DEFAULT), (int) $account['user_id']]);
             $updated = $save->rowCount() > 0;
         } else {
-            $updated = false;}
-        flash($updated ? 'Password updated. You can sign in now.' : 'Email and registered phone do not match an active customer account.', 'error');
+            $updated = false;
+        }
+
+        flash($updated ? 'Password updated. You can sign in now.' : 'No active customer account was found for that email.', $updated ? 'success' : 'error');
         go('?page=login');
     }
     if ($action === 'reset_customer_password') {
@@ -935,7 +938,7 @@ $staffTitle = match ($page) {
 <?php elseif (in_array($page, ['login', 'register', 'forgot-password'], true)) :
             ?><main class="auth-page"><div class="auth-image"></div><div class="auth-panel"><span class="eyebrow">WELCOME TO STAYEASE</span>
 <?php if ($page === 'forgot-password') :
-    ?><h1>Reset your password.</h1><p>Use the email and phone number saved on your customer account. No email link is required.</p><form method="post" class="auth-form"><input type="hidden" name="action" value="forgot_password"><label>Email address<input type="email" name="email" autocomplete="email" required></label><label>Phone number<input type="tel" name="phone" autocomplete="tel" placeholder="+6012-3456789" pattern="\+60\s?1\d\s?-\s?\d{7,8}" title="Use +6012-3456789 format" aria-describedby="forgot-phone-help" required><small id="forgot-phone-help">Format: +60, mobile prefix, hyphen, then 7–8 digits. Example: +6012-3456789. Use the number registered on your account.</small></label><label>New password<input type="password" name="password" minlength="8" autocomplete="new-password" data-password-toggle required></label><label>Confirm new password<input type="password" name="confirm_password" minlength="8" autocomplete="new-password" data-password-toggle required></label><button class="button button-amber full">Update password</button></form><div class="auth-switch"><a href="?page=login">Return to sign in</a></div>
+    ?><h1>Reset your password.</h1><p>Enter your customer account email and choose a new password.</p><form method="post" class="auth-form"><input type="hidden" name="action" value="forgot_password"><label>Email address<input type="email" name="email" autocomplete="email" required></label><label>New password<input type="password" name="password" minlength="8" autocomplete="new-password" data-password-toggle required></label><label>Confirm new password<input type="password" name="confirm_password" minlength="8" autocomplete="new-password" data-password-toggle required></label><button class="button button-amber full">Update password</button></form><div class="auth-switch"><a href="?page=login">Return to sign in</a></div>
 <?php else :
     ?><h1><?= $page === 'login' ? 'Welcome back.' : 'Find your somewhere.' ?></h1><p><?= $page === 'login' ? 'Sign in to pick up where you left off.' : 'Create an account and start planning your next escape.' ?></p><form method="post" class="auth-form"><input type="hidden" name="action" value="<?= $page ?>"><?php if (! empty($_GET['next'])) :
         ?><input type="hidden" name="next" value="<?= esc((string) $_GET['next'])?>"><?php endif;?><?php if ($page === 'register') :

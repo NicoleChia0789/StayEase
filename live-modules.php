@@ -115,15 +115,35 @@ unset($_SESSION['promotion_form_old']);
     ?><section class="mock-panel form-narrow spaced account-danger-zone" id="deactivate"><h2>Deactivate customer account</h2><p class="panel-copy">You will be signed out and will no longer be able to book. Your existing booking history will be retained.</p><form class="customer-form" method="post" onsubmit="return confirm('Deactivate your StayEase account? You can contact staff to reactivate it.')"><input type="hidden" name="action" value="deactivate_account"><label class="mock-field"><span>CONFIRM WITH YOUR CURRENT PASSWORD</span><input type="password" name="current_password" autocomplete="current-password" required></label><button class="mock-button danger">Deactivate my account</button></form></section><?php endif;?><?php endif;?>
 <?php elseif ($page === 'homestays-admin') : ?>
 <div class="screen-title"><div><span class="eyebrow">HOMESTAY MANAGEMENT</span><h1>Homestay inventory</h1><p>Manage the listings customers can browse and book.</p></div><a class="mock-button primary" href="?page=homestay-form">＋ Add homestay</a></div>
-<?php $activeListingCount = count(array_filter($homestays, static fn($item) => $item['status'] === 'Active'));
-        $inactiveListingCount = count($homestays) - $activeListingCount;?><p class="listing-inventory-meta"><?= count($homestays)?> saved properties · <?= $activeListingCount?> bookable · <?= $inactiveListingCount?> inactive, kept for history</p>
+<?php
+    $activeListingCount = count(array_filter($homestays, static fn($item) => $item['status'] === 'Active'));
+    $inactiveListingCount = count($homestays) - $activeListingCount;
+    $inventoryStates = array_values(array_unique(array_map('stay_state_for_home', $homestays)));
+    sort($inventoryStates, SORT_NATURAL | SORT_FLAG_CASE);
+    $inventoryStateFilter = trim((string) ($_GET['state'] ?? ''));
+    $inventoryHomestays = $inventoryStateFilter === ''
+        ? $homestays
+        : array_values(array_filter($homestays, static fn($item) => strcasecmp(stay_state_for_home($item), $inventoryStateFilter) === 0));
+?>
+<p class="listing-inventory-meta"><?= count($homestays)?> saved properties · <?= $activeListingCount?> bookable · <?= $inactiveListingCount?> inactive, kept for history</p>
+<form class="toolbar-row staff-listing-filter" method="get">
+    <input type="hidden" name="page" value="homestays-admin">
+    <label class="mock-field"><span>FILTER BY STATE / REGION</span><select name="state">
+        <option value="">All regions</option>
+        <?php foreach ($inventoryStates as $stateOption) : ?>
+            <option value="<?= esc($stateOption)?>" <?= strcasecmp($inventoryStateFilter, $stateOption) === 0 ? 'selected' : ''?>><?= esc($stateOption)?></option>
+        <?php endforeach;?>
+    </select></label>
+    <button class="mock-button outline" type="submit">Apply filter</button>
+    <?php if ($inventoryStateFilter !== '') : ?><a class="mock-button outline" href="?page=homestays-admin">Clear</a><?php endif;?>
+</form>
 <section class="homestay-manager-list" aria-label="Homestay listings">
-<?php foreach ($homestays as $h) :
+<?php foreach ($inventoryHomestays as $h) :
     $managerImage = (string) ($h['image'] ?? '');
     if (! preg_match('~^https?://~i', $managerImage) && ! is_file(__DIR__ . '/' . ltrim($managerImage, '/')))
         $managerImage = 'assets/homestay-placeholder.svg';?><article class="homestay-manager-card"><a class="manager-card-photo" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>"><img src="<?= esc($managerImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($h['name'])?> property photo"></a><div class="manager-card-name"><span class="eyebrow"><?= esc(strtoupper(stay_state_for_home($h)))?></span><h2><?= esc($h['name'])?></h2><p><?= (int) $h['bedrooms'] > 0 ? (int) $h['bedrooms'] . ' ' . ((int) $h['bedrooms'] === 1 ? 'bedroom' : 'bedrooms') : 'Studio'?> · <?= (float) $h['bathrooms']?> <?= (float) $h['bathrooms'] === 1.0 ? 'bathroom' : 'bathrooms'?> · Up to <?= (int) $h['capacity']?> guests</p></div><div class="manager-card-price"><small>PRICE / NIGHT</small><b><?= money($h['base_price'])?></b><span><?= (int) $h['review_count'] > 0 ? '★ ' . number_format((float) $h['rating'], 1) . ' · ' . (int) $h['review_count'] . ' reviews' : 'New listing'?></span></div><span class="manager-status <?= strtolower(esc($h['status']))?>"><?= esc($h['status'] === 'Active' ? 'Available' : $h['status'])?></span><div class="manager-card-actions"><a class="mock-button outline" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>">View or edit details</a><form method="post" onsubmit="return confirm('Remove this homestay? Booking and draft history will be preserved; records with history will be marked unavailable.')"><input type="hidden" name="action" value="delete_homestay"><input type="hidden" name="homestay_id" value="<?= (int) $h['homestay_id']?>"><button type="submit" class="mock-button danger">Remove homestay</button></form></div></article><?php endforeach;?>
-<?php if (! $homestays) :
-        ?><div class="empty-state"><h2>No homestays yet</h2><a class="mock-button primary" href="?page=homestay-form">＋ Add your first homestay</a></div><?php endif;?></section>
+<?php if (! $inventoryHomestays) :
+        ?><div class="empty-state"><h2><?= $inventoryStateFilter === '' ? 'No homestays yet' : 'No homestays in this region'?></h2><?php if ($inventoryStateFilter === '') : ?><a class="mock-button primary" href="?page=homestay-form">＋ Add your first homestay</a><?php else : ?><a class="mock-button outline" href="?page=homestays-admin">Clear region filter</a><?php endif;?></div><?php endif;?></section>
 <?php elseif ($page === 'homestay-form') :
     $formId = (int) ($liveHomestay['homestay_id'] ?? 0);
     $h = $liveHomestay ?: ['homestay_id' => 0, 'name' => '', 'state' => '', 'city' => '', 'address' => '', 'description' => '', 'bedrooms' => '', 'bathrooms' => '', 'capacity' => '', 'base_price' => '', 'status' => 'Active', 'check_in_time' => '15:00:00', 'check_out_time' => '12:00:00', 'image' => ''];
@@ -250,9 +270,31 @@ unset($_SESSION['promotion_form_old']);
                                 ?><small class="field-error"><?= esc($promotionErrors['valid_to'])?></small><?php endif;?></label></div><label class="mock-field"><span>DESCRIPTION</span><input name="description" value="<?= esc($p['description'])?>" maxlength="255"><small>Optional · maximum 255 characters.</small></label><label class="mock-field"><span>STATUS</span><select name="status"><option <?= $p['status'] === 'Active' ? 'selected' : ''?>>Active</option><option <?= $p['status'] === 'Inactive' ? 'selected' : ''?>>Inactive</option></select><?php if (isset($promotionErrors['status'])) :
                                     ?><small class="field-error"><?= esc($promotionErrors['status'])?></small><?php endif;?></label><button class="mock-button primary">Save promotion</button><a class="mock-button outline" href="?page=promotions">Cancel</a></form>
 <?php elseif (in_array($page, ['pricing-rules', 'pricing-rule-form'], true)) : ?>
-<?php $rules = $pdo ? $pdo->query('SELECT r.*,h.name homestay FROM pricing_rules r LEFT JOIN homestays h ON h.homestay_id=r.homestay_id ORDER BY r.created_at DESC')->fetchAll() : [];
+<?php
+    $pricingHomeFilter = max(0, (int) ($_GET['homestay_id'] ?? 0));
+    $rules = [];
+    if ($pdo) {
+        if ($pricingHomeFilter > 0) {
+            $ruleQuery = $pdo->prepare('SELECT r.*,h.name homestay FROM pricing_rules r LEFT JOIN homestays h ON h.homestay_id=r.homestay_id WHERE r.homestay_id IS NULL OR r.homestay_id=0 OR r.homestay_id=? ORDER BY r.created_at DESC');
+            $ruleQuery->execute([$pricingHomeFilter]);
+            $rules = $ruleQuery->fetchAll();
+        } else {
+            $rules = $pdo->query('SELECT r.*,h.name homestay FROM pricing_rules r LEFT JOIN homestays h ON h.homestay_id=r.homestay_id ORDER BY r.created_at DESC')->fetchAll();
+        }
+    }
     $pr = $liveRule ?: ['rule_id' => 0, 'homestay_id' => '', 'rule_name' => '', 'rule_type' => 'Seasonal', 'start_date' => '', 'end_date' => '', 'min_nights' => '', 'adjust_percent' => '', 'status' => 'Active'];?><div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1><?= $page === 'pricing-rule-form' ? ($pr['rule_id'] ? 'Edit pricing rule' : 'Add pricing rule') : 'Pricing rules'?></h1><p>Set seasonal and weekend prices or a long-stay discount used during booking estimates.</p></div><?php if ($page === 'pricing-rules') :
         ?><a class="mock-button primary" href="?page=pricing-rule-form"><?= $pr['rule_id'] ? '＋ Add pricing rule' : '＋ Add pricing rule'?></a><?php endif;?></div><?php if ($page === 'pricing-rules') :?>
+<form class="toolbar-row staff-pricing-filter" method="get">
+    <input type="hidden" name="page" value="pricing-rules">
+    <label class="mock-field"><span>SHOW RULES FOR</span><select name="homestay_id">
+        <option value="0">All homestays</option>
+        <?php foreach ($homestayFilterOptions as $homeOption) : ?>
+            <option value="<?= (int) $homeOption['homestay_id']?>" <?= (int) $homeOption['homestay_id'] === $pricingHomeFilter ? 'selected' : ''?>><?= esc($homeOption['name'])?></option>
+        <?php endforeach;?>
+    </select></label>
+    <button class="mock-button outline" type="submit">Apply filter</button>
+    <?php if ($pricingHomeFilter > 0) : ?><a class="mock-button outline" href="?page=pricing-rules">Clear</a><?php endif;?>
+</form>
 <section class="mock-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>RULE</th><th>HOMESTAY</th><th>TYPE / CONDITIONS</th><th>PRICE CHANGE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($rules as $r) :
     ?><tr><td><?= esc($r['rule_name'])?></td><td><?= esc($r['homestay'] ?: 'All homestays')?></td><td><?= esc($r['rule_type'] . ' · ' . ($r['rule_type'] === 'Seasonal' ? $r['start_date'] . ' – ' . $r['end_date'] : ($r['rule_type'] === 'Long Stay' ? 'Minimum ' . $r['min_nights'] . ' nights' : 'Saturday & Sunday')))?></td><td><?= ((float) $r['adjust_percent'] < 0 ? 'Discount ' : 'Surcharge ') . number_format(abs((float) $r['adjust_percent']), 2)?>%</td><td><?= esc($r['status'])?></td><td><a class="text-link" href="?page=pricing-rule-form&amp;id=<?= (int) $r['rule_id']?>">Edit</a><form class="inline-form" method="post"><input type="hidden" name="action" value="set_pricing_rule_status"><input type="hidden" name="rule_id" value="<?= (int) $r['rule_id']?>"><input type="hidden" name="status" value="<?= $r['status'] === 'Active' ? 'Inactive' : 'Active'?>"><button class="text-link"><?= $r['status'] === 'Active' ? 'Deactivate' : 'Activate'?></button></form></td></tr><?php endforeach;?><?php if (! $rules) :
         ?><tr><td colspan="6">No pricing rules yet.</td></tr><?php endif;?></tbody></table></div></section><?php endif;?>
@@ -722,7 +764,34 @@ endif;?>
         ?><label><input type="radio" name="rating" value="<?= $star?>" <?= $star === $selectedRating ? 'checked' : ''?> required aria-label="<?= $star?> star<?= $star === 1 ? '' : 's'?>"><span aria-hidden="true">★</span></label><?php endfor;?></div><small>Select one to five stars</small></fieldset><label class="mock-field"><span>YOUR REVIEW</span><textarea name="comment" minlength="5" rows="4" required><?= esc($r['comment'] ?? '')?></textarea></label><button class="mock-button primary"><?= $r['review_id'] ? 'Update review' : 'Save review'?></button></form><?php endforeach;?><?php if (! $reviewRows) :
             ?><div class="empty-state"><h2>No completed stays ready for review</h2></div><?php endif;?>
 <?php elseif ($page === 'reviews-admin') : ?>
-<?php $reviews = $pdo ? $pdo->query("SELECT r.*,b.booking_id,u.full_name customer,h.name homestay,(SELECT GROUP_CONCAT(CONCAT(ml.action,' by ',staff.full_name,' on ',DATE_FORMAT(ml.created_at,'%d %b %Y %H:%i'),IF(ml.reason IS NULL,'',CONCAT(' · ',ml.reason))) ORDER BY ml.log_id DESC SEPARATOR ' | ') FROM review_moderation_log ml JOIN users staff ON staff.user_id=ml.staff_id WHERE ml.review_id=r.review_id) moderation_history FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.is_demo=0 AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') ORDER BY r.created_at DESC")->fetchAll() : [];?><div class="screen-title"><div><span class="eyebrow">RATINGS & REVIEWS</span><h1>Review moderation</h1><p>Reply to feedback. Hide only offensive, spam, irrelevant or inappropriate reviews; record a reason. Genuine negative feedback stays visible.</p></div></div><?php foreach ($reviews as $r) :
+<?php
+    $reviewHomeFilter = max(0, (int) ($_GET['homestay_id'] ?? 0));
+    $reviews = [];
+    if ($pdo) {
+        $reviewSql = "SELECT r.*,b.booking_id,u.full_name customer,h.name homestay,
+            (SELECT GROUP_CONCAT(CONCAT(ml.action,' by ',staff.full_name,' on ',DATE_FORMAT(ml.created_at,'%d %b %Y %H:%i'),IF(ml.reason IS NULL,'',CONCAT(' · ',ml.reason))) ORDER BY ml.log_id DESC SEPARATOR ' | ')
+             FROM review_moderation_log ml JOIN users staff ON staff.user_id=ml.staff_id WHERE ml.review_id=r.review_id) moderation_history
+            FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id
+            WHERE r.is_demo=0 AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')
+            AND (?=0 OR b.homestay_id=?) ORDER BY r.created_at DESC";
+        $reviewQuery = $pdo->prepare($reviewSql);
+        $reviewQuery->execute([$reviewHomeFilter, $reviewHomeFilter]);
+        $reviews = $reviewQuery->fetchAll();
+    }
+?>
+<div class="screen-title"><div><span class="eyebrow">RATINGS & REVIEWS</span><h1>Review moderation</h1><p>Reply to feedback. Hide only offensive, spam, irrelevant or inappropriate reviews; record a reason. Genuine negative feedback stays visible.</p></div></div>
+<form class="toolbar-row staff-review-filter" method="get">
+    <input type="hidden" name="page" value="reviews-admin">
+    <label class="mock-field"><span>FILTER BY HOMESTAY</span><select name="homestay_id">
+        <option value="0">All homestays</option>
+        <?php foreach ($homestayFilterOptions as $homeOption) : ?>
+            <option value="<?= (int) $homeOption['homestay_id']?>" <?= (int) $homeOption['homestay_id'] === $reviewHomeFilter ? 'selected' : ''?>><?= esc($homeOption['name'])?></option>
+        <?php endforeach;?>
+    </select></label>
+    <button class="mock-button outline" type="submit">Apply filter</button>
+    <?php if ($reviewHomeFilter > 0) : ?><a class="mock-button outline" href="?page=reviews-admin">Clear</a><?php endif;?>
+</form>
+<?php foreach ($reviews as $r) :
                 ?><section class="mock-panel"><div class="review-item"><div class="review-stars"><?= str_repeat('★', (int) $r['rating'])?></div><b><?= esc($r['customer'])?> · <?= esc($r['homestay'])?> · <?= esc($r['status'])?></b><p><?= nl2br(esc($r['comment']))?></p><?php if ($r['status'] === 'Hidden') :
                         ?><p><b>Hide reason:</b> <?= esc($r['hidden_reason'] ?: 'Legacy record · no hide reason was saved')?></p><?php endif;?><?php if (! empty($r['moderation_history'])) :
                             ?><details><summary>Moderation history</summary><p><?= esc($r['moderation_history'])?></p></details><?php endif;?><form class="customer-form" method="post"><input type="hidden" name="review_id" value="<?= (int) $r['review_id']?>"><input type="hidden" name="status" value="<?= $r['status'] === 'Visible' ? 'Hidden' : 'Visible'?>"><label class="mock-field"><span>STAFF REPLY</span><textarea name="staff_reply" rows="2"><?= esc($r['staff_reply'])?></textarea></label><?php if ($r['status'] === 'Visible') :
