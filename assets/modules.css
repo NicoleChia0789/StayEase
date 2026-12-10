@@ -6446,22 +6446,69 @@ textarea:focus-visible {
 }
 
 .review-policy-note {
-    margin: 0 0 18px;
-    padding: 14px 18px;
-    border: 1px solid var(--line);
-    background: var(--secondary-bg);
+    margin: 0 0 20px;
+    padding: 0;
+    border: 1px solid #cdbb96;
+    border-left: 4px solid var(--accent-color);
+    border-radius: 10px;
+    background: linear-gradient(135deg, #f4ecd9, #efe7d7);
+    box-shadow: 0 8px 22px rgb(38 49 40 / 6%);
+    overflow: hidden;
 }
 
 .review-policy-note summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 68px;
+    padding: 14px 20px;
     color: var(--text-primary);
     font-weight: 600;
     cursor: pointer;
+    list-style-position: inside;
 }
 
-.review-policy-note p {
-    margin: 10px 0 0;
+.review-policy-note summary span:first-of-type {
+    display: grid;
+    gap: 3px;
+}
+
+.review-policy-note summary small {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.review-policy-toggle {
+    padding: 7px 11px;
+    border: 1px solid #cdbb96;
+    border-radius: 999px;
+    color: #735c37;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.review-policy-note[open] .review-policy-toggle {
+    background: #e6dac2;
+}
+
+.review-policy-content {
+    padding: 0 22px 20px 42px;
+    border-top: 1px solid rgb(181 148 97 / 28%);
+}
+
+.review-policy-content p,
+.review-policy-content li {
     color: var(--text-secondary);
     line-height: 1.55;
+}
+
+.review-policy-content ul {
+    display: grid;
+    gap: 7px;
+    margin: 10px 0 14px;
+    padding-left: 20px;
 }
 
 .ai-applied-field {
@@ -6480,8 +6527,23 @@ textarea:focus-visible {
 }
 
 .receipt-list-panel .mock-table {
-    min-width: 1120px;
-    table-layout: auto;
+    width: 100%;
+    min-width: 1360px;
+    table-layout: fixed;
+}
+
+.receipt-list-panel .mock-table th:nth-child(1) { width: 9%; }
+.receipt-list-panel .mock-table th:nth-child(2) { width: 20%; }
+.receipt-list-panel .mock-table th:nth-child(3) { width: 9%; }
+.receipt-list-panel .mock-table th:nth-child(4) { width: 17%; }
+.receipt-list-panel .mock-table th:nth-child(5) { width: 13%; }
+.receipt-list-panel .mock-table th:nth-child(6) { width: 11%; }
+.receipt-list-panel .mock-table th:nth-child(7) { width: 9%; }
+.receipt-list-panel .mock-table th:nth-child(8) { width: 12%; }
+
+.receipt-list-panel .mock-table td:nth-child(2) {
+    min-width: 220px;
+    overflow-wrap: break-word;
 }
 
 .receipt-list-panel .mock-table th,
@@ -6505,7 +6567,7 @@ textarea:focus-visible {
 @media (max-width: 900px) {
     .receipt-list-panel .mock-table {
         min-width: 0;
-        table-layout: auto;
+        table-layout: fixed;
     }
 
     .receipt-list-panel .mock-table td:nth-child(4),
@@ -6523,6 +6585,61 @@ textarea:focus-visible {
 @media (max-width: 640px) {
     .booking-filter-row {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.customer-booking-filters,
+.customer-payment-filter {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 18px;
+    padding: 15px 18px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--secondary-bg);
+}
+
+.customer-booking-filters label,
+.customer-payment-filter label {
+    display: grid;
+    gap: 6px;
+    min-width: 210px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.customer-booking-filters select,
+.customer-payment-filter select {
+    min-width: 210px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--text-primary);
+    font: inherit;
+    letter-spacing: normal;
+}
+
+@media (max-width: 640px) {
+    .customer-booking-filters,
+    .customer-payment-filter {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .customer-booking-filters label,
+    .customer-payment-filter label,
+    .customer-booking-filters select,
+    .customer-payment-filter select,
+    .customer-booking-filters .mock-button,
+    .customer-payment-filter .mock-button {
+        width: 100%;
+        min-width: 0;
     }
 }
 .customer-calendar-day.past-day,

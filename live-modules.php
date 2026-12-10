@@ -314,6 +314,12 @@ unset($_SESSION['promotion_form_old']);
         $tab = 'upcoming';
     $userId = (int) current_user()['user_id'];
     $today = date('Y-m-d');
+    $upcomingBookingFilter = (string) ($_GET['booking_status'] ?? 'all');
+    if (! in_array($upcomingBookingFilter, ['all', 'pending', 'confirmed'], true))
+        $upcomingBookingFilter = 'all';
+    $upcomingSort = (string) ($_GET['booking_sort'] ?? 'nearest');
+    if (! in_array($upcomingSort, ['nearest', 'furthest', 'pending_first'], true))
+        $upcomingSort = 'nearest';
     $draftRows = [];
     $myRows = [];
     if ($pdo && current_user()['role'] === 'User') {
@@ -326,7 +332,7 @@ unset($_SESSION['promotion_form_old']);
         $draftRows = $q->fetchAll();
     }
     elseif ($pdo) {
-        $q = $pdo->prepare("SELECT b.*,h.name homestay,h.city,h.state,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image,(SELECT r.review_id FROM reviews r WHERE r.booking_id=b.booking_id) review_id,(SELECT COUNT(*) FROM payments p WHERE p.booking_id=b.booking_id AND p.status='Pending') pending_payment,(SELECT COALESCE(SUM(p.amount-p.refund_amount),0) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')) paid_total,(SELECT COUNT(*) FROM payments p2 WHERE p2.booking_id=b.booking_id AND p2.status IN ('Paid','Partially Refunded','Refunded')) completed_payment_count,h.status homestay_status FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') ORDER BY b.check_in DESC");
+        $q = $pdo->prepare("SELECT b.*,h.name homestay,h.city,h.state,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image,(SELECT r.review_id FROM reviews r WHERE r.booking_id=b.booking_id) review_id,(SELECT COUNT(*) FROM payments p WHERE p.booking_id=b.booking_id AND p.status='Pending') pending_payment,(SELECT COUNT(*) FROM payments p WHERE p.booking_id=b.booking_id AND p.status='Void') void_payment_count,(SELECT COALESCE(SUM(p.amount-p.refund_amount),0) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')) paid_total,(SELECT COUNT(*) FROM payments p2 WHERE p2.booking_id=b.booking_id AND p2.status IN ('Paid','Partially Refunded','Refunded')) completed_payment_count,h.status homestay_status FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') ORDER BY b.check_in DESC");
         $q->execute([$userId]);
         $allBookings = $q->fetchAll();
         $myRows = array_values(array_filter($allBookings, static function ($b) use ($tab, $today){
@@ -344,8 +350,46 @@ unset($_SESSION['promotion_form_old']);
                 return $status === 'Checked-out' || ($status === 'Confirmed' && $b['check_out'] <= $today && $paid);
             return false;
         }));
+        if ($tab === 'upcoming') {
+            if ($upcomingBookingFilter !== 'all') {
+                $myRows = array_values(array_filter($myRows, static function ($booking) use ($upcomingBookingFilter) {
+                    return $upcomingBookingFilter === 'pending'
+                        ? $booking['status'] === 'Pending'
+                        : $booking['status'] === 'Confirmed';
+                }));
+            }
+            usort($myRows, static function ($first, $second) use ($upcomingSort) {
+                if ($upcomingSort === 'pending_first') {
+                    $pendingOrder = (int) ($second['status'] === 'Pending') - (int) ($first['status'] === 'Pending');
+                    if ($pendingOrder !== 0)
+                        return $pendingOrder;
+                }
+                $dateOrder = strcmp($first['check_in'], $second['check_in']);
+                return $upcomingSort === 'furthest' ? -$dateOrder : $dateOrder;
+            });
+        }
     }?>
 <div class="screen-title"><div><span class="eyebrow">YOUR STAYEASE</span><h1>My bookings</h1><p>Review active stays, completed trips and saved drafts.</p></div></div><nav class="tabs"><a class="<?= $tab === 'upcoming' ? 'active' : ''?>" href="?page=bookings&tab=upcoming">Upcoming</a><a class="<?= $tab === 'in_progress' ? 'active' : ''?>" href="?page=bookings&tab=in_progress">In progress</a><a class="<?= $tab === 'completed' ? 'active' : ''?>" href="?page=bookings&tab=completed">Completed</a><a class="<?= $tab === 'cancelled' ? 'active' : ''?>" href="?page=bookings&tab=cancelled">Cancelled</a><a class="<?= $tab === 'drafts' ? 'active' : ''?>" href="?page=bookings&tab=drafts">Drafts</a></nav>
+<?php if ($tab === 'upcoming') : ?>
+<form class="customer-booking-filters" method="get">
+    <input type="hidden" name="page" value="bookings">
+    <input type="hidden" name="tab" value="upcoming">
+    <label><span>SHOW BOOKINGS</span><select name="booking_status">
+        <option value="all" <?= $upcomingBookingFilter === 'all' ? 'selected' : ''?>>All upcoming</option>
+        <option value="pending" <?= $upcomingBookingFilter === 'pending' ? 'selected' : ''?>>Pending payment</option>
+        <option value="confirmed" <?= $upcomingBookingFilter === 'confirmed' ? 'selected' : ''?>>Confirmed</option>
+    </select></label>
+    <label><span>SORT BY</span><select name="booking_sort">
+        <option value="nearest" <?= $upcomingSort === 'nearest' ? 'selected' : ''?>>Nearest check-in</option>
+        <option value="furthest" <?= $upcomingSort === 'furthest' ? 'selected' : ''?>>Furthest check-in</option>
+        <option value="pending_first" <?= $upcomingSort === 'pending_first' ? 'selected' : ''?>>Pending payment first</option>
+    </select></label>
+    <button class="mock-button outline" type="submit">Apply</button>
+    <?php if ($upcomingBookingFilter !== 'all' || $upcomingSort !== 'nearest') : ?>
+        <a class="mock-button outline" href="?page=bookings&amp;tab=upcoming">Clear</a>
+    <?php endif;?>
+</form>
+<?php endif;?>
 <?php if ($tab === 'drafts') :
     ?><div class="draft-list"><?php foreach ($draftRows as $d) :
         $draftImage = (string) ($d["image"] ?? "");
@@ -366,12 +410,13 @@ unset($_SESSION['promotion_form_old']);
             $bookingImage = 'assets/homestay-placeholder.svg';
         $bookingNights = max(1, (int) ((strtotime($b['check_out']) - strtotime($b['check_in'])) / 86400));
         $statusLabel = $b['cancel_request_status'] === 'Pending' ? 'Cancellation request pending' : ($tab === 'completed' ? 'Completed' : ($tab === 'in_progress' && $b['status'] !== 'Checked-in' ? 'In progress' : ($tab === 'upcoming' && (int) $b['pending_payment'] > 0 && (float) $b['paid_total'] <= 0 ? 'Pending payment' : ($b['status'] === 'Checked-in' ? 'In progress' : $b['status']))));
-        if ($b['status'] === 'Cancelled' && (str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed') || str_starts_with((string) $b['cancel_reason'], 'Dates became unavailable')))
+        if ($b['status'] === 'Cancelled' && ((int) ($b['void_payment_count'] ?? 0) > 0 || str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed') || str_starts_with((string) $b['cancel_reason'], 'Dates became unavailable')))
             $statusLabel = 'Void';?><article class="draft-card booking-card"><img src="<?= esc($bookingImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($b['homestay'])?> homestay"><div class="draft-info"><span class="status-chip booking-card-status <?= strtolower(str_replace(' ', '-', esc($statusLabel)))?>"><?= esc($statusLabel)?> · BOOKING <?= display_public_id('BKG', $b['booking_id'])?></span><h2><?= esc($b['homestay'])?></h2><p><?= esc($b['city'] . ', ' . $b['state'])?></p><div class="draft-meta"><span><?= esc(date('d M Y', strtotime($b['check_in'])))?> → <?= esc(date('d M Y', strtotime($b['check_out'])))?></span><span><?= $bookingNights?> night<?= $bookingNights === 1 ? '' : 's'?></span><span><?= (int) $b['guests']?> guest<?= (int) $b['guests'] === 1 ? '' : 's'?></span><strong><?= money($b['total_price'])?></strong></div><?php if ($b['cancel_request_status'] === 'Pending') :
                 ?><p class="booking-payment-note">Cancellation request sent · waiting for staff decision</p><?php elseif ($b['cancel_request_status'] === 'Rejected') :
                     ?><p class="booking-payment-note">Cancellation request declined · <?= esc($b['cancel_decision_reason'] ?: 'You may request again if needed.')?></p><?php elseif ($b['status'] === 'Cancelled' && str_starts_with((string) $b['cancel_reason'], 'Payment deadline passed')) :
                         ?><p class="booking-payment-note">Payment was not completed before check-in, so this booking was voided. Reason: <?= esc($b['cancel_reason'])?></p><?php elseif ($b['status'] === 'Cancelled' && str_starts_with((string) $b['cancel_reason'], 'Dates became unavailable')) :
-                            ?><p class="booking-payment-note">The dates were no longer available when this booking was checked. The unpaid booking was voided. Reason: <?= esc($b['cancel_reason'])?></p><?php elseif (in_array($tab, ['upcoming', 'in_progress'], true) && (int) $b['pending_payment'] > 0) :
+                            ?><p class="booking-payment-note">The dates were no longer available when this booking was checked. The unpaid booking was voided. Reason: <?= esc($b['cancel_reason'])?></p><?php elseif ($b['status'] === 'Cancelled' && (int) ($b['void_payment_count'] ?? 0) > 0) :
+                                ?><p class="booking-payment-note">This booking was cancelled before payment was completed. Its pending payment was voided. Reason: <?= esc($b['cancel_reason'] ?: 'Cancelled by customer or staff.')?></p><?php elseif (in_array($tab, ['upcoming', 'in_progress'], true) && (int) $b['pending_payment'] > 0) :
                             ?><p class="booking-payment-note"><?= $b['status'] === 'Confirmed' ? 'Payment record pending · review its details before paying again' : 'Payment pending · complete payment to confirm this booking' ?></p><?php elseif ((float) $b['paid_total'] > 0) :
                                 ?><p class="booking-payment-note">Paid <?= money($b['paid_total'])?></p><?php endif;?></div><div class="draft-actions"><a class="mock-button outline" href="?page=my-booking&id=<?= (int) $b['booking_id']?>">View details</a><?php if ($tab === 'completed') :
                                     ?><a class="mock-button primary" href="?page=reviews-customer#review-booking-<?= (int) $b['booking_id']?>"><?= $b['review_id'] ? 'View review' : 'Write a review'?></a><?php elseif (in_array($tab, ['upcoming', 'in_progress'], true) && $b['status'] === 'Pending' && (float) $b['paid_total'] < (float) $b['total_price']) :
@@ -573,6 +618,10 @@ if ($liveBooking) {
         ?><div class="empty-state"><h2>Payment record not found</h2><a class="mock-button outline" href="?page=payments-customer">Return to payment history</a></div><?php endif;?>
 <?php elseif ($page === 'payments-customer') : ?>
 <?php
+        $customerPaymentsFilter = (string) ($_GET['status'] ?? '');
+        $customerPaymentStatuses = ['', 'Pending', 'Paid', 'Rejected', 'Partially Refunded', 'Refunded', 'Void'];
+        if (! in_array($customerPaymentsFilter, $customerPaymentStatuses, true))
+            $customerPaymentsFilter = '';
         $selectedBooking = max(0, (int) ($_GET['booking_id'] ?? 0));
             $myBookings = [];
             $myPayments = [];
@@ -599,6 +648,11 @@ if ($liveBooking) {
                         $paymentRow['payment_method'] = 'Choose at checkout';
                 }
                 unset($paymentRow);
+                if ($customerPaymentsFilter !== '') {
+                    $myPayments = array_values(array_filter($myPayments, static function ($payment) use ($customerPaymentsFilter) {
+                        return $payment['status'] === $customerPaymentsFilter;
+                    }));
+                }
             }
             $selectedBookingStatus = (string) ($myBookings[0]['status'] ?? '');
             ?>
@@ -627,19 +681,22 @@ if ($liveBooking) {
 <?php endforeach;
 endif;?>
 <?php if (! $selectedBooking) :
-    ?><section class="mock-panel" id="payment-history"><h2>Payment history</h2><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>REFERENCE</th><th>HOMESTAY</th><th>AMOUNT</th><th>METHOD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($myPayments as $p) :
+    ?><form class="toolbar-row customer-payment-filter" method="get"><input type="hidden" name="page" value="payments-customer"><label><span>FILTER BY PAYMENT STATUS</span><select name="status"><?php foreach ($customerPaymentStatuses as $statusOption) : ?><option value="<?= esc($statusOption)?>" <?= $customerPaymentsFilter === $statusOption ? 'selected' : ''?>><?= esc($statusOption ?: 'All statuses')?></option><?php endforeach;?></select></label><button class="mock-button outline" type="submit">Apply filter</button><?php if ($customerPaymentsFilter !== '') : ?><a class="mock-button outline" href="?page=payments-customer">Clear</a><?php endif;?></form><section class="mock-panel" id="payment-history"><h2>Payment history</h2><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>REFERENCE</th><th>HOMESTAY</th><th>AMOUNT</th><th>METHOD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($myPayments as $p) :
         ?><tr><td><?= display_public_id('PAY', $p['payment_id'])?></td><td><?= esc($p['homestay'])?></td><td><?= money_precise($p['amount'])?></td><td><?= esc($p['payment_method'])?></td><td><span class="payment-status <?= strtolower(esc($p['status']))?>"><?= esc($p['status'])?></span></td><td class="table-actions"><a class="mock-button outline table-action-button" href="?page=payment-detail&amp;id=<?= (int) $p['payment_id']?>">Details</a><?php if (in_array($p['status'], ['Paid', 'Refunded', 'Partially Refunded'], true)) :
                 ?><a class="mock-button outline table-action-button" href="?page=receipt&amp;id=<?= (int) $p['payment_id']?>">View receipt</a><?php endif;?><?php if ($p['status'] === 'Pending') :
                     ?><form method="post" class="inline-cancel" onsubmit="return confirm('Cancel this pending payment?')"><input type="hidden" name="action" value="cancel_payment"><input type="hidden" name="payment_id" value="<?= (int) $p['payment_id']?>"><button type="submit" class="mock-button danger table-action-button">Cancel pending</button></form><?php endif;?></td></tr><?php endforeach;?><?php if (! $myPayments) :
                         ?><tr><td colspan="6">No payments recorded.</td></tr><?php endif;?></tbody></table></div></section><?php endif;?>
 <?php elseif ($page === 'receipts-customer') : ?>
-<?php $q = $pdo ? $pdo->prepare("SELECT p.payment_id,p.amount,p.status payment_status,p.paid_at,p.created_at,p.payment_method,p.remarks,b.booking_id,b.check_in,b.check_out,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND p.status IN ('Paid','Partially Refunded','Refunded') AND (p.remarks IS NULL OR p.remarks NOT LIKE 'Demo assignment fixture%') ORDER BY COALESCE(p.paid_at,p.created_at) DESC,p.payment_id DESC") : null;
+<?php $receiptStatusFilter = (string) ($_GET['status'] ?? '');
+    if (! in_array($receiptStatusFilter, ['', 'Paid', 'Partially Refunded', 'Refunded'], true))
+        $receiptStatusFilter = '';
+    $q = $pdo ? $pdo->prepare("SELECT p.payment_id,p.amount,p.status payment_status,p.paid_at,p.created_at,p.payment_method,p.remarks,b.booking_id,b.check_in,b.check_out,h.name homestay FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? AND p.status IN ('Paid','Partially Refunded','Refunded') AND (?='' OR p.status=?) AND (p.remarks IS NULL OR p.remarks NOT LIKE 'Demo assignment fixture%') ORDER BY COALESCE(p.paid_at,p.created_at) DESC,p.payment_id DESC") : null;
                             $receiptRows = [];
                             if ($q) {
-                                $q->execute([current_user()['user_id']]);
+                                $q->execute([current_user()['user_id'], $receiptStatusFilter, $receiptStatusFilter]);
                                 $receiptRows = $q->fetchAll();
                             }?>
-<div class="screen-title"><div><span class="eyebrow">YOUR STAYEASE</span><h1>My receipt</h1><p>View and save your payment receipts.</p></div></div><section class="mock-panel receipt-list-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>RECEIPT</th><th>HOMESTAY</th><th>BOOKING</th><th>STAY DATES</th><th>METHOD</th><th>AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($receiptRows as $receiptRow) :
+<div class="screen-title"><div><span class="eyebrow">YOUR STAYEASE</span><h1>My receipt</h1><p>View and save your payment receipts.</p></div></div><form class="toolbar-row customer-payment-filter" method="get"><input type="hidden" name="page" value="receipts-customer"><label><span>FILTER BY RECEIPT STATUS</span><select name="status"><option value="" <?= $receiptStatusFilter === '' ? 'selected' : ''?>>All receipts</option><?php foreach (['Paid', 'Partially Refunded', 'Refunded'] as $statusOption) : ?><option value="<?= esc($statusOption)?>" <?= $receiptStatusFilter === $statusOption ? 'selected' : ''?>><?= esc($statusOption)?></option><?php endforeach;?></select></label><button class="mock-button outline" type="submit">Apply filter</button><?php if ($receiptStatusFilter !== '') : ?><a class="mock-button outline" href="?page=receipts-customer">Clear</a><?php endif;?></form><section class="mock-panel receipt-list-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>RECEIPT</th><th>HOMESTAY</th><th>BOOKING</th><th>STAY DATES</th><th>METHOD</th><th>AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($receiptRows as $receiptRow) :
     ?><tr><td><?= display_public_id('PAY', $receiptRow['payment_id'])?></td><td><?= esc($receiptRow['homestay'])?></td><td><?= display_public_id('BKG', $receiptRow['booking_id'])?></td><td><?= esc($receiptRow['check_in'])?> – <?= esc($receiptRow['check_out'])?></td><td><?= esc($receiptRow['payment_method'])?></td><td><?= money_precise($receiptRow['amount'])?></td><td><span class="payment-status <?= strtolower(esc($receiptRow['payment_status']))?>"><?= esc($receiptRow['payment_status'])?></span></td><td><a class="mock-button outline table-action-button" href="?page=receipt&amp;id=<?= (int) $receiptRow['payment_id']?>">View receipt</a></td></tr><?php endforeach;?><?php if (! $receiptRows) :
             ?><tr><td colspan="8">Receipts appear here after a payment is recorded.</td></tr><?php endif;?></tbody></table></div></section>
 <?php elseif ($page === 'payments-admin') : ?>
@@ -810,7 +867,7 @@ endif;?>
     <button class="mock-button outline" type="submit">Apply filter</button>
     <?php if ($reviewHomeFilter > 0) : ?><a class="mock-button outline" href="?page=reviews-admin">Clear</a><?php endif;?>
 </form>
-<details class="review-policy-note"><summary>Review hiding policy</summary><p>Hide a review only if it contains offensive, spam, irrelevant or inappropriate content. Genuine negative feedback should stay visible. Add a short policy reason when hiding a review.</p></details>
+<details class="review-policy-note"><summary><span><b>Review hiding policy</b><small>When a review may be hidden</small></span><span class="review-policy-toggle">View policy</span></summary><div class="review-policy-content"><p>Keep reviews visible when they describe a real stay, including low ratings and fair criticism. Hide a review only when it breaks one of these rules:</p><ul><li>Threats, harassment, hate speech, discrimination, or explicit content.</li><li>Spam, advertising, repeated messages, or content unrelated to the homestay.</li><li>Personal or sensitive information that should not be public.</li><li>Content that is clearly abusive, unsafe, or intended to mislead.</li></ul><p>Before hiding a review, enter the specific policy reason in the review form. The reason is saved for staff reference. Use <b>Show review</b> to restore a hidden review if the decision changes.</p></div></details>
 <?php foreach ($reviews as $r) :
                 ?><section class="mock-panel"><div class="review-item"><div class="review-stars"><?= str_repeat('★', (int) $r['rating'])?></div><b><?= esc($r['customer'])?> · <?= esc($r['homestay'])?> · <?= esc($r['status'])?></b><p><?= nl2br(esc($r['comment']))?></p><?php if ($r['status'] === 'Hidden') :
                         ?><p><b>Hide reason:</b> <?= esc($r['hidden_reason'] ?: 'No hide reason was recorded.')?></p><?php endif;?><form class="customer-form" method="post"><input type="hidden" name="review_id" value="<?= (int) $r['review_id']?>"><input type="hidden" name="status" value="<?= $r['status'] === 'Visible' ? 'Hidden' : 'Visible'?>"><label class="mock-field"><span>STAFF REPLY</span><textarea name="staff_reply" rows="2"><?= esc($r['staff_reply'])?></textarea></label><?php if ($r['status'] === 'Visible') :
