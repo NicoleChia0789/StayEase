@@ -201,7 +201,7 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
  * Output: none; redirects or displays the action result / 输出：无；会跳转或显示处理结果。
  */
 function handle_module_action(string $action, ?PDO $pdo): void {
-    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'delete_promotion', 'save_pricing_rule', 'set_pricing_rule_status', 'delete_pricing_rule', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'reject_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
+    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'delete_promotion', 'save_pricing_rule', 'set_pricing_rule_status', 'delete_pricing_rule', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'reject_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'delete_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
     if (! in_array($action, $actions, true))
         return;
     if (! current_user()) {
@@ -213,7 +213,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
         http_response_code(403);
         exit('Staff access only.');
     }
-    if ($action === 'save_review' && current_user()['role'] !== 'User') {
+    if (in_array($action, ['save_review', 'delete_review'], true) && current_user()['role'] !== 'User') {
         http_response_code(403);
         exit('Customer access only.');
     }
@@ -1155,6 +1155,17 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             }$q = $pdo->prepare('INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,\'Visible\') ON DUPLICATE KEY UPDATE rating=VALUES(rating),comment=VALUES(comment)');
             $q->execute([$booking, $rating, $comment]);
             flash('Your review was saved.');
+            go('?page=reviews-customer');}
+        if ($action === 'delete_review') {
+            $reviewId = (int) ($_POST['review_id'] ?? 0);
+            $pdo->beginTransaction();
+            $q = $pdo->prepare("DELETE l FROM review_moderation_log l JOIN reviews r ON r.review_id=l.review_id JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=0 AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
+            $q->execute([$reviewId, current_user()['user_id']]);
+            $q = $pdo->prepare("DELETE r FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=0 AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
+            $q->execute([$reviewId, current_user()['user_id']]);
+            $deleted = $q->rowCount() > 0;
+            $pdo->commit();
+            flash($deleted ? 'Your review was deleted.' : 'That review could not be found for your account.', $deleted ? 'success' : 'error');
             go('?page=reviews-customer');}
         if ($action === 'moderate_review') {
             $id = (int) ($_POST['review_id'] ?? 0);
