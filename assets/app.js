@@ -247,6 +247,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }),
     );
+    document.querySelectorAll('.refund-request-actions [name="decision"][value="Approved"]').forEach((button) =>
+        button.addEventListener("click", () => {
+            button.form?.querySelector('[name="decision_reason"]')?.setCustomValidity("");
+        }),
+    );
     document
         .querySelectorAll('.refund-request-actions [name="decision_reason"]')
         .forEach((field) =>

@@ -5001,10 +5001,7 @@ textarea:focus-visible {
 }
 .block-date-editor,
 .block-date-details {
-    height: 640px;
-    min-height: 640px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    min-height: 0;
 }
 .block-date-editor {
     align-self: start;

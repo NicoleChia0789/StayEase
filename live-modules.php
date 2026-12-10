@@ -561,7 +561,7 @@ if ($liveBooking) {
                                                                                                                                     $q->execute([$calHome, $nextMonth, $monthStart]);
                                                                                                                                     $blocked = $q->fetchAll();
                                                                                                                                 }?>
-<div class="screen-title"><div><span class="eyebrow">BOOKING & AVAILABILITY</span><h1>Availability calendar</h1><p>Active reservations and blocks are unavailable to customers.</p></div><a class="mock-button primary" href="?page=blocked-date-form">＋ Block dates</a></div><form class="toolbar-row" method="get"><input type="hidden" name="page" value="availability-calendar"><select name="homestay_id" onchange="this.form.submit()"><?php foreach ($homestays as $h) :
+<div class="screen-title"><div><span class="eyebrow">BOOKING & AVAILABILITY</span><h1>Availability calendar</h1><p>Active reservations and blocks are unavailable to customers.</p></div><a class="mock-button primary" href="?page=blocked-date-form&amp;homestay_id=<?= $calHome?>">＋ Block dates</a></div><form class="toolbar-row" method="get"><input type="hidden" name="page" value="availability-calendar"><select name="homestay_id" onchange="this.form.submit()"><?php foreach ($homestays as $h) :
     ?><option value="<?= (int) $h['homestay_id']?>" <?= $calHome === (int) $h['homestay_id'] ? 'selected' : ''?>><?= esc($h['name'])?></option><?php endforeach;?></select><input type="month" name="month" value="<?= esc($month)?>"><button class="mock-button outline">View month</button><a class="mock-button outline" href="?page=availability-calendar&homestay_id=<?= $calHome?>&month=<?= date('Y-m', strtotime('-1 month', $first))?>">‹ Previous</a><a class="mock-button outline" href="?page=availability-calendar&homestay_id=<?= $calHome?>&month=<?= date('Y-m', strtotime('+1 month', $first))?>">Next ›</a></form><section class="mock-panel"><h2><?= esc(date('F Y', $first))?></h2><div class="calendar-grid"><?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $wd) :
         ?><div class="calendar-day head"><?= esc($wd)?></div><?php endforeach;?><?php for ($i = 0;$i < $offset;$i++) :
             ?><div class="calendar-day"></div><?php endfor;for ($d = 1;$d <= $days;$d++) :
@@ -587,7 +587,10 @@ if ($liveBooking) {
         $q = $pdo->prepare("SELECT * FROM blocked_dates WHERE block_id=? AND status='Active'");
         $q->execute([$blockId]);
         $editBlock = $q->fetch() ?: null;
-    }$blockValues = $editBlock ?: ['homestay_id' => (int) ($homestays[0]['homestay_id'] ?? 0), 'start_date' => '', 'end_date' => '', 'reason' => 'Maintenance', 'note' => ''];
+    }$requestedBlockHome = max(0, (int) ($_GET['homestay_id'] ?? 0));
+    $validBlockHomeIds = array_map(static fn($homestay) => (int) $homestay['homestay_id'], $homestays);
+    $defaultBlockHome = in_array($requestedBlockHome, $validBlockHomeIds, true) ? $requestedBlockHome : (int) ($homestays[0]['homestay_id'] ?? 0);
+    $blockValues = $editBlock ?: ['homestay_id' => $defaultBlockHome, 'start_date' => '', 'end_date' => '', 'reason' => 'Maintenance', 'note' => ''];
     $blockFilter = max(0, (int) ($_GET['homestay_id'] ?? 0));
     $blocks = [];
     if ($pdo) {
