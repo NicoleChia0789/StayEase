@@ -530,6 +530,63 @@ document.addEventListener("DOMContentLoaded", () => {
         updateDates();
     });
 
+    // A prior availability result must not remain actionable after dates or
+    // guest count change; its links still contain the old query parameters.
+    const invalidateAvailabilityResult = () => {
+        const result = document.querySelector(".availability-result");
+        if (result) result.hidden = true;
+        document
+            .querySelectorAll(
+                ".customer-calendar-actions, .booking-request-form, .availability-note:not(.draft-resume-banner)",
+            )
+            .forEach((actions) => {
+                actions.hidden = true;
+                actions.style.setProperty("display", "none", "important");
+                actions.inert = true;
+                actions.querySelectorAll("a").forEach((link) => {
+                    link.removeAttribute("href");
+                    link.setAttribute("aria-disabled", "true");
+                    link.tabIndex = -1;
+                });
+            });
+        const selectionNote = document.querySelector(
+            "[data-calendar-selection-note]",
+        );
+        if (selectionNote)
+            selectionNote.textContent =
+                "Your selection changed. Check availability again to continue.";
+    };
+
+    document
+        .querySelectorAll(".calendar-search-form, .customer-stay-search")
+        .forEach((form) => {
+            form.querySelector('[name="homestay_id"], [name="id"]')?.addEventListener(
+                "change",
+                invalidateAvailabilityResult,
+            );
+            const guestInput = form.querySelector('[name="guests"]');
+            if (guestInput) {
+                const validateGuestCount = () => {
+                    const maximum = Number(guestInput.max);
+                    guestInput.setCustomValidity(
+                        maximum > 0 && Number(guestInput.value) > maximum
+                            ? "This homestay accommodates up to " + maximum + " guests."
+                            : "",
+                    );
+                    invalidateAvailabilityResult();
+                };
+                guestInput.addEventListener("input", validateGuestCount);
+                guestInput.addEventListener("change", validateGuestCount);
+            }
+            form.querySelectorAll('[name="check_in"], [name="check_out"]').forEach(
+                (dateInput) =>
+                    dateInput.addEventListener(
+                        "change",
+                        invalidateAvailabilityResult,
+                    ),
+            );
+        });
+
     document
         .querySelectorAll(".customer-calendar-day[data-calendar-date]")
         .forEach((dayButton) =>
@@ -590,8 +647,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             `.customer-calendar-day[data-calendar-date="${checkout.value}"]`,
                         )
                         ?.classList.add("selected-departure");
-                const result = document.querySelector(".availability-result");
-                if (result) result.hidden = true;
+                invalidateAvailabilityResult();
                 const estimate = document.querySelector(
                     "[data-calendar-estimate]",
                 );

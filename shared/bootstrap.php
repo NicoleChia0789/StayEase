@@ -20,12 +20,27 @@ function app_setting(string $key, string $default = ''): string
         return (string) $value;
     }
 
-    // Load .env only once, then reuse the values for later settings.
     if ($fileValues === null) {
         $fileValues = [];
-        $envFile = dirname(__DIR__, 2) . '/.env';
 
-        $lines = @file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $envCandidates = [
+            dirname(__DIR__) . '/.env',
+            dirname(__DIR__, 2) . '/.env',
+        ];
+
+        $envFile = null;
+
+        foreach ($envCandidates as $candidate) {
+            if (is_file($candidate) && is_readable($candidate)) {
+                $envFile = $candidate;
+                break;
+            }
+        }
+
+        $lines = $envFile
+            ? (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [])
+            : [];
+
         foreach ($lines as $line) {
             $line = trim($line);
             if ($line === '' || str_starts_with($line, '#') || str_starts_with($line, ';') || str_starts_with($line, '//') || ! str_contains($line, '=')) {

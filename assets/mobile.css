@@ -1,0 +1,169 @@
+/* Phone layout refinements for the public site, customer pages and staff workspace. */
+@media (max-width: 900px) {
+    .site-header {
+        height: auto;
+        min-height: 68px;
+        padding: 8px 18px;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+    }
+    .site-header .brand-logo { width: 68px; height: 54px; }
+    .menu-toggle { display: inline-grid; place-items: center; margin-left: auto; min-width: 44px; min-height: 44px; }
+    .main-nav {
+        display: none;
+        order: 4;
+        flex: 0 0 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        margin: 0;
+        padding: 6px 0 10px;
+    }
+    .main-nav.open { display: flex; }
+    .main-nav a { padding: 11px 4px; }
+    .main-nav a.active:after { left: 4px; right: auto; bottom: 5px; width: 32px; }
+    .header-actions { order: 3; flex: 0 0 100%; justify-content: flex-end; gap: 12px; }
+    .hero { height: min(680px, 78vh); min-height: 480px; }
+    .hero-content { padding-inline: 24px; }
+    .search-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+    .search-bar label { min-width: 0; padding: 8px 10px; border: 0; }
+    .search-bar .button, .search-bar .search-submit { grid-column: 1 / -1; width: 100%; margin: 0; }
+    .stay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .staff-layout .staff-sidebar {
+        position: sticky;
+        top: 0;
+        inset-inline: auto;
+        width: 100%;
+        min-height: 0;
+        padding: 7px 12px 10px;
+    }
+    .staff-sidebar-head { min-height: 46px; margin: 0; }
+    .staff-sidebar-head .staff-brand { height: 46px; }
+    .staff-brand img { width: 108px; height: 46px; }
+    .staff-sidebar-toggle { width: 40px; height: 40px; flex-basis: 40px; }
+    .staff-sidebar nav { display: flex; gap: 5px; overflow-x: auto; padding: 3px 0 5px; -webkit-overflow-scrolling: touch; }
+    .staff-nav-label, .staff-sidebar-bottom { display: none; }
+    .staff-sidebar nav a { flex: 0 0 auto; min-height: 42px; padding: 8px 10px; white-space: nowrap; }
+    .staff-layout .staff-topbar { position: relative; inset: auto; height: auto; min-height: 68px; padding: 11px 16px; gap: 10px; }
+    .staff-topbar h1 { font-size: 22px; }
+    .staff-layout .module-page { width: 100%; margin: 0; padding: 18px 16px 44px; }
+    .staff-layout .page-backbar { position: static; width: auto; margin: 0; padding: 8px 16px 0; }
+    .staff-layout.staff-sidebar-collapsed .module-page { width: 100%; margin: 0; }
+    .staff-layout.staff-sidebar-collapsed .page-backbar { left: auto; width: auto; }
+    .staff-sidebar-collapsed .staff-sidebar { width: 100%; }
+    .staff-sidebar-collapsed .staff-sidebar-head { flex-direction: row; min-height: 46px; }
+    .staff-sidebar-collapsed .staff-brand { height: 46px; }
+    .staff-sidebar-collapsed .staff-sidebar nav a { justify-content: flex-start; }
+    .staff-sidebar-collapsed .staff-sidebar nav a b { display: inline; }
+}
+
+@media (max-width: 640px) {
+    html, body { max-width: 100%; overflow-x: clip; }
+    body { font-size: 14px; }
+    .site-header { padding-inline: 14px; }
+    .header-actions .button { padding: 9px 12px; font-size: 12px; }
+    .hero { height: 64vh; min-height: 440px; }
+    .hero-content { padding: 64px 18px 0; }
+    .hero h1 { font-size: clamp(38px, 11vw, 56px); line-height: 1.04; }
+    .hero-content p { max-width: 100%; font-size: 14px; }
+    .hero-caption { left: 16px; bottom: 16px; }
+    .hero-index { right: 16px; bottom: 16px; }
+    .search-wrap { margin-top: -36px; padding-inline: 12px; }
+    .search-bar { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px; }
+    .search-bar label { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    .search-bar .button, .search-bar .search-submit { grid-column: auto; }
+    .section { padding: 44px 16px; }
+    .section-top { align-items: flex-start; gap: 12px; }
+    .section-top h2 { font-size: 27px; }
+    .stay-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .stay-image { height: 220px; }
+    .site-footer { grid-template-columns: minmax(0, 1fr); padding: 34px 20px 20px; }
+    .module-page, .prototype-index { padding: 20px 14px 44px; }
+    .module-page.booking-flow-page { width: 100%; padding-inline: 14px; }
+    .screen-title, .panel-heading { flex-direction: column; align-items: stretch; gap: 11px; }
+    .screen-title { margin-bottom: 20px; }
+    .screen-title h1 { font-size: 28px; line-height: 1.2; }
+    .screen-title p { font-size: 14px; }
+    .screen-title-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .prototype-chip, .step-indicator { align-self: flex-start; white-space: normal; }
+    .mock-panel { min-width: 0; padding: 15px; }
+    .mock-panel h2 { font-size: 21px; }
+    .mock-form-grid, .two-panels, .form-layout, .ai-layout, .profile-layout,
+    .booking-review-layout, .booking-request-form, .homestay-form-layout,
+    .booking-box, .customer-form, .refund-policy-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .edit-grid, .listing-grid, .select-stay-grid, .homestay-photo-grid,
+    .facility-check-grid, .profile-details-grid, .promo-card-grid,
+    .homestay-manager-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .mock-form-grid > *, .two-panels > *, .booking-review-layout > *,
+    .booking-box > *, .draft-card > * { min-width: 0; }
+    .panel-actions, .booking-actions, .draft-actions, .review-actions { flex-wrap: wrap; gap: 8px; }
+    .panel-actions > *, .booking-actions > *, .draft-actions > * { max-width: 100%; }
+    .toolbar-row, .booking-filter-row, .customer-booking-filters,
+    .customer-payment-filter, .filters, .admin-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+    }
+    .toolbar-row > *, .booking-filter-row > *, .customer-booking-filters > *,
+    .customer-payment-filter > *, .filters > *, .admin-filters > * { flex: 1 1 100%; min-width: 0; }
+    .customer-booking-filters, .customer-payment-filter { padding: 12px; }
+    .customer-booking-filters label, .customer-payment-filter label,
+    .customer-booking-filters select, .customer-payment-filter select { min-width: 0; width: 100%; }
+    .mock-field input, .mock-field select, .mock-field textarea,
+    .mock-form-grid input, .mock-form-grid select, .toolbar-row input,
+    .toolbar-row select, input, select, textarea { min-width: 0; max-width: 100%; }
+    .mock-table-wrap, .table-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+    .mock-table, .table-wrap table { min-width: 700px; }
+    .receipt-list-panel .mock-table { min-width: 1120px; }
+    .calendar-grid { min-width: 560px; }
+    .customer-calendar-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .customer-calendar-day { height: auto; min-height: 72px; padding: 5px 4px; align-items: center; text-align: center; }
+    .customer-calendar-day > span { font-size: 13px; }
+    .customer-calendar-day small { max-width: 100%; font-size: 9px; line-height: 1.15; overflow-wrap: anywhere; }
+    .calendar-grid-wrap, .calendar-scroll, .customer-calendar-panel {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+    .detail-gallery { height: 260px; min-height: 0; grid-template-columns: 1fr; }
+    .detail-gallery-thumbs { display: none; }
+    .booking-progress { overflow-x: auto; }
+    .booking-progress span { flex: 0 0 120px; }
+    .admin-shell { grid-template-columns: minmax(0, 1fr); }
+    .admin-sidebar { padding: 12px; }
+    .admin-sidebar nav { display: flex; gap: 4px; overflow-x: auto; margin-top: 10px; }
+    .admin-sidebar nav a { flex: 0 0 auto; white-space: nowrap; }
+    .admin-content { min-width: 0; padding: 20px 14px; }
+    .admin-top { flex-wrap: wrap; gap: 10px; }
+    .admin-top h1 { font-size: 28px; }
+    .admin-stats { grid-template-columns: minmax(0, 1fr); }
+    .staff-layout .module-page { padding-inline: 12px; }
+    .staff-topbar h1 { font-size: 19px; }
+    .staff-topbar-actions { gap: 7px; }
+    .staff-avatar { display: none; }
+    .page-backbar { padding-inline: 14px; }
+    .tabs { overflow-x: auto; white-space: nowrap; }
+    .toast { left: 12px; right: 12px; width: auto; max-width: none; }
+}
+
+@media (max-width: 380px) {
+    .edit-grid, .listing-grid, .select-stay-grid, .homestay-photo-grid,
+    .facility-check-grid, .profile-details-grid, .promo-card-grid,
+    .homestay-manager-grid { grid-template-columns: minmax(0, 1fr) !important; }
+    .staff-layout .staff-sidebar nav a { font-size: 11px; padding-inline: 8px; }
+    .header-actions { gap: 8px; }
+    .mock-button, .button { padding-inline: 11px; }
+}
+
+/* Keep review actions together with draft saving on the left. */
+.booking-continue-form .wizard-footer { justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.booking-continue-form .wizard-footer button { flex: 0 1 auto; }
