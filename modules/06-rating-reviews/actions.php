@@ -13,10 +13,11 @@ if ($action === 'save_review') {
     $booking = (int) ($_POST['booking_id'] ?? 0);
     $rating = (int) ($_POST['rating'] ?? 0);
     $comment = trim($_POST['comment'] ?? '');
+    $comment = $comment !== '' ? $comment : null;
     $q = $pdo->prepare("SELECT b.booking_id FROM bookings b WHERE b.booking_id=? AND b.user_id=? AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=? AND (SELECT COALESCE(SUM(p.amount-p.refund_amount),0) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded'))>=b.total_price)) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
     $q->execute([$booking, current_user()['user_id'], date('Y-m-d')]);
-    if (! $q->fetchColumn() || $rating < 1 || $rating > 5 || strlen($comment) < 5) {
-        flash('Reviews require a completed paid stay, a 1–5 star rating and a short comment.', 'error');
+    if (! $q->fetchColumn() || $rating < 1 || $rating > 5) {
+        flash('Reviews require a completed paid stay and a 1–5 star rating.', 'error');
         go('?page=reviews-customer');
     }
     if (db_driver($pdo) === 'pgsql') {

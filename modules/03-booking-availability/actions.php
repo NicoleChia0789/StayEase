@@ -236,7 +236,7 @@ if ($action === 'cancel_booking') {
         $now = new DateTimeImmutable('now');
         $hoursUntilCheckIn = ($checkInTime->getTimestamp() - $now->getTimestamp()) / 3600;
         $hoursSincePayment = $lastPaidAt ? ($now->getTimestamp() - (new DateTimeImmutable($lastPaidAt))->getTimestamp()) / 3600 : INF;
-        if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24 && $hoursUntilCheckIn >= 24)
+        if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24)
             $refundAmount = $paidTotal;
         elseif ($hoursUntilCheckIn >= 168)
             $refundAmount = $paidTotal;
