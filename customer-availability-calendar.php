@@ -44,7 +44,7 @@ $calendarBookings = [];
 $calendarBlocks = [];
 // 查询日历范围内的预订、封锁日期和有效价格规则。 / Load reservations, blocked dates and active pricing rules for this month.
 if ($pdo && $calendarHomeId) {
-    $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+    $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
     $q->execute([$calendarHomeId, $calendarGridEnd, $calendarGridStart]);
     $calendarBookings = $q->fetchAll();
     $q = $pdo->prepare("SELECT start_date,end_date FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
@@ -58,6 +58,9 @@ if ($pdo && $calendarHomeId) {
 $calendarPricingRules = $calendarPricingRules ?? [];
 // 确保人数至少为一位，并设置日历结果的初始状态。 / Set a valid guest count and default result values.
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
+$todayCheckInPassed = $calendarHome
+    && $requestedIn === date('Y-m-d')
+    && date('H:i:s') >= (string) ($calendarHome['check_in_time'] ?? '15:00:00');
 $availabilityChecked = false;
 $stayDatesAvailable = null;
 $calendarQuote = null;
@@ -72,12 +75,14 @@ if (($requestedIn || $requestedOut) && ! $calendarDateFormatsValid)
     $calendarInputMessages[] = 'Choose a valid check-in and check-out date.';
 elseif ($calendarDateFormatsValid && $requestedIn < date('Y-m-d'))
     $calendarInputMessages[] = 'The saved check-in date has passed. Select new dates to continue.';
+elseif ($calendarDateFormatsValid && $todayCheckInPassed)
+    $calendarInputMessages[] = 'Today’s check-in time has passed. Choose a later date.';
 elseif ($calendarDateFormatsValid && $requestedOut <= $requestedIn)
     $calendarInputMessages[] = 'Check-out must be later than check-in.';
 // 只有资料齐全且有效时，才检查日期冲突并计算价格。 / Check availability and price only after all inputs are valid.
-if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
+if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && ! $todayCheckInPassed && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
     $availabilityChecked = true;
-    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
     $q->execute([$calendarHomeId, $requestedOut, $requestedIn]);
     $reserved = (int) $q->fetchColumn();
     $q = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
@@ -169,7 +174,10 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
             if ($date >= $range['start_date'] && $date <= $range['end_date']) {
             $blocked = true;
             break;
-        }$past = $date < date('Y-m-d');
+        }
+        $todayCheckInTimePassed = $date === date('Y-m-d')
+            && date('H:i:s') >= (string) ($calendarHome['check_in_time'] ?? '15:00:00');
+        $past = $date < date('Y-m-d') || $todayCheckInTimePassed;
         $dayClass = $past ? 'past-day' : ($blocked ? 'blocked-day' : ($booked ? 'booked' : 'available-day'));
         $selectedClass = $date === $requestedIn ? ' selected-arrival' : ($date === $requestedOut ? ' selected-departure' : '');
         $disabled = $blocked || $booked || $past;

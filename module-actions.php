@@ -699,11 +699,14 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q = $pdo->prepare("SELECT * FROM homestays WHERE homestay_id=? AND status='Active'");
             $q->execute([$home]);
             $stay = $q->fetch();
-            if (! $stay || ! $in || ! $out || $out <= $in || $in < date('Y-m-d') || $guests < 1 || $guests > (int) $stay['capacity']) {
+            $todayCheckInPassed = $stay
+                && $in === date('Y-m-d')
+                && date('H:i:s') >= (string) ($stay['check_in_time'] ?? '15:00:00');
+            if (! $stay || ! $in || ! $out || $out <= $in || $in < date('Y-m-d') || $todayCheckInPassed || $guests < 1 || $guests > (int) $stay['capacity']) {
                 flash('Choose an active homestay, valid future dates and a guest count within capacity.', 'error');
                 go('?page=booking-flow&step=dates');}
             $nights = (int) ((strtotime($out) - strtotime($in)) / 86400);
-            $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+            $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
             $q->execute([$home, $out, $in]);
             $q2 = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
             $q2->execute([$home, $out, $in]);
@@ -751,11 +754,11 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                     flash('Select an active customer account for this staff booking.', 'error');
                     go('?page=booking-flow&step=dates');
                 }$userId = $target;}
-            $createdBy = $source === 'Online' ? null : (int) current_user()['user_id'];
+            $createdBy = current_user()['role'] === 'Staff' ? (int) current_user()['user_id'] : null;
             $pdo->beginTransaction();
             $lock = $pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');
             $lock->execute([$home]);
-            $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ? FOR UPDATE");
+            $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ? FOR UPDATE");
             $q->execute([$home, $out, $in]);
             if ($q->fetch()) {
                 $pdo->rollBack();
@@ -1043,7 +1046,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                     $pdo->rollBack();
                     flash('Active date block not found.', 'error');
                     go('?page=availability-calendar');}}
-            $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in <= ? AND check_out > ? FOR UPDATE");
+            $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in <= ? AND check_out > ? FOR UPDATE");
             $q->execute([$home, $end, $start]);
             if ($q->fetch()) {
                 $pdo->rollBack();
@@ -1117,6 +1120,21 @@ function handle_module_action(string $action, ?PDO $pdo): void {
                 $pdo->rollBack();
                 flash('This booking is already fully paid. No further payment is due.', 'success');
                 go(current_user()['role'] === 'Staff' ? '?page=booking-detail&id=' . $booking : '?page=my-booking&id=' . $booking);}
+            // 未付款的网上订单不占用日期；付款前再确认没有其他有效订单冲突。
+            // Online pending bookings do not hold dates; recheck conflicts before recording payment.
+            $homestayLock = $pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');
+            $homestayLock->execute([(int) $row['homestay_id']]);
+            $conflict = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND booking_id<>? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ? FOR UPDATE");
+            $conflict->execute([(int) $row['homestay_id'], $booking, $row['check_out'], $row['check_in']]);
+            $blocked = $pdo->prepare("SELECT block_id FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ? FOR UPDATE");
+            $blocked->execute([(int) $row['homestay_id'], $row['check_out'], $row['check_in']]);
+            if ($conflict->fetch() || $blocked->fetch()) {
+                $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_reason='Dates became unavailable before payment was completed',cancelled_at=NOW() WHERE booking_id=? AND status='Pending'")->execute([$booking]);
+                $pdo->prepare("UPDATE payments SET status='Void',remarks='Dates became unavailable before payment was completed.' WHERE booking_id=? AND status='Pending'")->execute([$booking]);
+                $pdo->commit();
+                flash('These dates became unavailable before payment was completed. This booking was cancelled; choose new dates.', 'error');
+                go(current_user()['role'] === 'Staff' ? '?page=booking-detail&id=' . $booking : '?page=my-booking&id=' . $booking);
+            }
             $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$booking]);
             $type = $paid > 0 ? 'Balance' : 'Full';
             $q = $pdo->prepare("INSERT INTO payments(booking_id,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,'Paid',?,NOW())");
@@ -1124,7 +1142,7 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $paymentId = (int) $pdo->lastInsertId();
             $pdo->prepare("UPDATE bookings SET status=IF(status='Pending','Confirmed',status) WHERE booking_id=?")->execute([$booking]);
             $pdo->commit();
-            flash('Project payment record saved. No money was transferred. Your booking is confirmed.');
+            flash('Payment record saved. Your booking is confirmed.');
             go('?page=payment-success&id=' . $paymentId);
         }
         if ($action === 'reject_payment') {
