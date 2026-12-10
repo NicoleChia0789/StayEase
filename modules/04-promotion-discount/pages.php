@@ -8,6 +8,14 @@
  * 中文说明：优惠码与定价规则页面。
  * Route names and form actions are preserved.
  */
+// live-modules.php supplies the page route and prepared data for this template.
+// live-modules.php 提供当前页面名称和预先读取的资料。
+/** @var string $page */
+/** @var \PDO|null $pdo */
+/** @var array $promos */
+/** @var array $promotionOld */
+/** @var array $homestays */
+/** @var array $homestayFilterOptions */
 ?>
 <?php if ($page === 'promotions') : ?>
 <div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1>Promotions</h1><p>Manage public discount codes and redemption limits.</p></div><a class="mock-button primary" href="?page=promotion-form">＋ Create promotion</a></div><section class="mock-panel"><div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>CODE</th><th>DISCOUNT</th><th>VALID DATES</th><th>REDEMPTIONS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach ($promos as $p) :
@@ -21,17 +29,40 @@
 <?php endif; ?>
 
 <?php if ($page === 'promotion-form') :
-    $p = $livePromo ?: ['promo_id' => 0, 'code' => '', 'description' => '', 'discount_type' => 'Percent', 'discount_value' => '', 'min_nights' => 1, 'min_amount' => 0, 'valid_from' => date('Y-m-d'), 'valid_to' => date('Y-m-d', strtotime('+30 days')), 'usage_limit' => 100, 'status' => 'Active'];
-    $p = array_merge($p, $promotionOld); ?>
+    $p = $livePromo ?: ['promo_id' => 0, 'code' => '', 'description' => '', 'discount_type' => 'Percent', 'discount_value' => '', 'min_nights' => 1, 'min_amount' => 0, 'valid_from' => '', 'valid_to' => '', 'usage_limit' => 100, 'status' => 'Active'];
+    $p = array_merge($p, $promotionOld);
+    $promotionFirstDate = $p['promo_id'] ? '' : date('Y-m-d', strtotime('+1 day'));
+?>
 <div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1><?= $p['promo_id'] ? 'Edit promotion' : 'Create promotion'?></h1></div></div><form class="mock-panel form-narrow customer-form promotion-form" method="post"><input type="hidden" name="action" value="save_promotion"><input type="hidden" name="promo_id" value="<?= (int) $p['promo_id']?>"><div class="mock-form-grid"><label class="mock-field"><span>CODE</span><input name="code" value="<?= esc($p['code'])?>" maxlength="30" minlength="3" pattern="[A-Za-z0-9_-]{3,30}" required><small>3–30 letters or numbers, hyphen, underscore · e.g. STAY20</small><?php if (isset($promotionErrors['code'])) :
     ?><small class="field-error"><?= esc($promotionErrors['code'])?></small><?php endif;?></label><label class="mock-field"><span>DISCOUNT TYPE</span><select name="discount_type"><option value="Percent" <?= $p['discount_type'] === 'Percent' ? 'selected' : ''?>>Percentage</option><option value="Fixed" <?= $p['discount_type'] === 'Fixed' ? 'selected' : ''?>>Fixed RM</option></select><?php if (isset($promotionErrors['discount_type'])) :
         ?><small class="field-error"><?= esc($promotionErrors['discount_type'])?></small><?php endif;?></label><label class="mock-field"><span>DISCOUNT VALUE</span><input type="number" name="discount_value" min="0.01" max="<?= $p['discount_type'] === 'Percent' ? 100 : 1000?>" step="0.01" value="<?= esc($p['discount_value'])?>" required><small data-discount-help><?= $p['discount_type'] === 'Percent' ? 'Percentage: 1–100% (e.g. 20).' : 'Fixed amount: RM 0.01–RM 1,000 (e.g. 50).' ?></small><?php if (isset($promotionErrors['discount_value'])) :
             ?><small class="field-error"><?= esc($promotionErrors['discount_value'])?></small><?php endif;?></label><label class="mock-field"><span>MINIMUM NIGHTS</span><input type="number" name="min_nights" min="1" max="255" value="<?= (int) $p['min_nights']?>" required><small>Allowed: 1–255 nights.</small><?php if (isset($promotionErrors['min_nights'])) :
                 ?><small class="field-error"><?= esc($promotionErrors['min_nights'])?></small><?php endif;?></label><label class="mock-field"><span>MINIMUM AMOUNT (RM)</span><input type="number" name="min_amount" min="0" max="100000" step="0.01" value="<?= esc($p['min_amount'])?>"><small>Allowed: RM 0–RM 100,000.</small><?php if (isset($promotionErrors['min_amount'])) :
                     ?><small class="field-error"><?= esc($promotionErrors['min_amount'])?></small><?php endif;?></label><label class="mock-field"><span>REDEMPTION LIMIT</span><input type="number" name="usage_limit" min="1" max="100000" value="<?= (int) $p['usage_limit']?>" required><small>Allowed: 1–100,000 uses.</small><?php if (isset($promotionErrors['usage_limit'])) :
-                        ?><small class="field-error"><?= esc($promotionErrors['usage_limit'])?></small><?php endif;?></label><label class="mock-field"><span>VALID FROM</span><input type="date" name="valid_from" value="<?= esc($p['valid_from'])?>" required><?php if (isset($promotionErrors['valid_from'])) :
-                            ?><small class="field-error"><?= esc($promotionErrors['valid_from'])?></small><?php endif;?></label><label class="mock-field"><span>VALID UNTIL</span><input type="date" name="valid_to" value="<?= esc($p['valid_to'])?>" required><?php if (isset($promotionErrors['valid_to'])) :
-                                ?><small class="field-error"><?= esc($promotionErrors['valid_to'])?></small><?php endif;?></label></div><label class="mock-field"><span>DESCRIPTION</span><input name="description" value="<?= esc($p['description'])?>" maxlength="255"><small>Optional · maximum 255 characters.</small></label><label class="mock-field"><span>STATUS</span><select name="status"><option <?= $p['status'] === 'Active' ? 'selected' : ''?>>Active</option><option <?= $p['status'] === 'Inactive' ? 'selected' : ''?>>Inactive</option></select><?php if (isset($promotionErrors['status'])) :
+                        ?><small class="field-error"><?= esc($promotionErrors['usage_limit'])?></small><?php endif;?></label>
+    <label class="mock-field">
+        <span>VALID FROM</span>
+        <input type="date" name="valid_from" value="<?= esc($p['valid_from']) ?>"
+            <?= $promotionFirstDate ? 'min="' . esc($promotionFirstDate) . '"' : '' ?>
+            data-range-start data-required-message="Please choose a start date."
+            data-min-message="Please choose a future start date." required
+            <?= isset($promotionErrors['valid_from']) ? 'aria-invalid="true"' : '' ?>>
+        <?php if (isset($promotionErrors['valid_from'])) : ?>
+            <small class="field-error" data-validation-message role="alert"><?= esc($promotionErrors['valid_from']) ?></small>
+        <?php endif; ?>
+    </label>
+    <label class="mock-field">
+        <span>VALID UNTIL</span>
+        <input type="date" name="valid_to" value="<?= esc($p['valid_to']) ?>"
+            <?= $promotionFirstDate ? 'min="' . esc($promotionFirstDate) . '"' : '' ?>
+            data-range-end data-required-message="Please choose an end date."
+            data-min-message="Please choose a future end date." required
+            <?= isset($promotionErrors['valid_to']) ? 'aria-invalid="true"' : '' ?>>
+        <?php if (isset($promotionErrors['valid_to'])) : ?>
+            <small class="field-error" data-validation-message role="alert"><?= esc($promotionErrors['valid_to']) ?></small>
+        <?php endif; ?>
+    </label>
+</div><label class="mock-field"><span>DESCRIPTION</span><input name="description" value="<?= esc($p['description'])?>" maxlength="255"><small>Optional · maximum 255 characters.</small></label><label class="mock-field"><span>STATUS</span><select name="status"><option <?= $p['status'] === 'Active' ? 'selected' : ''?>>Active</option><option <?= $p['status'] === 'Inactive' ? 'selected' : ''?>>Inactive</option></select><?php if (isset($promotionErrors['status'])) :
                                     ?><small class="field-error"><?= esc($promotionErrors['status'])?></small><?php endif;?></label><button class="mock-button primary">Save promotion</button><a class="mock-button outline" href="?page=promotions">Cancel</a></form>
 
 <?php endif; ?>
@@ -66,9 +97,114 @@
     ?><tr><td><?= esc($r['rule_name'])?></td><td><?= esc($r['homestay'] ?: 'All homestays')?></td><td><?= esc($r['rule_type'] . ' · ' . ($r['rule_type'] === 'Seasonal' ? $r['start_date'] . ' – ' . $r['end_date'] : ($r['rule_type'] === 'Long Stay' ? 'Minimum ' . $r['min_nights'] . ' nights' : 'Saturday & Sunday')))?></td><td><?= ((float) $r['adjust_percent'] < 0 ? 'Discount ' : 'Surcharge ') . number_format(abs((float) $r['adjust_percent']), 2)?>%</td><td><span class="status-chip status-<?= strtolower(esc($r['status']))?>"><?= esc($r['status'])?></span></td><td><a class="text-link" href="?page=pricing-rule-form&amp;id=<?= (int) $r['rule_id']?>">Edit</a><form class="inline-form" method="post"><input type="hidden" name="action" value="set_pricing_rule_status"><input type="hidden" name="rule_id" value="<?= (int) $r['rule_id']?>"><input type="hidden" name="status" value="<?= $r['status'] === 'Active' ? 'Inactive' : 'Active'?>"><button class="text-link status-action <?= $r['status'] === 'Active' ? 'action-deactivate' : 'action-activate'?>"><?= $r['status'] === 'Active' ? 'Deactivate' : 'Activate'?></button></form><form class="inline-form" method="post" onsubmit="return confirm('Remove this pricing rule from the staff list?')"><input type="hidden" name="action" value="delete_pricing_rule"><input type="hidden" name="rule_id" value="<?= (int) $r['rule_id']?>"><button class="text-link danger-link">Delete</button></form></td></tr><?php endforeach;?><?php if (! $rules) :
         ?><tr><td colspan="6">No pricing rules yet.</td></tr><?php endif;?></tbody></table></div></section><?php endif;?>
 <?php if ($page === 'pricing-rule-form') :?>
-<form id="pricing-rule-form" class="mock-panel customer-form <?= $page === 'pricing-rule-form' ? 'pricing-rule-form-page' : '' ?>" method="post"><input type="hidden" name="action" value="save_pricing_rule"><input type="hidden" name="rule_id" value="<?= (int) $pr['rule_id']?>"><h2><?= $pr['rule_id'] ? 'Edit rule' : 'Add pricing rule'?></h2><div class="mock-form-grid"><label class="mock-field"><span>RULE NAME</span><input name="rule_name" value="<?= esc($pr['rule_type'] === 'Weekend' ? 'Weekend Rate (Sat & Sun nights)' : $pr['rule_name'])?>" maxlength="100" required></label><label class="mock-field"><span>HOMESTAY</span><select name="homestay_id"><option value="0">All homestays</option><?php foreach ($homestays as $h) :
-    ?><option value="<?= (int) $h['homestay_id']?>" <?= (int) $pr['homestay_id'] === (int) $h['homestay_id'] ? 'selected' : ''?>><?= esc($h['name'])?></option><?php endforeach;?></select></label><label class="mock-field"><span>RULE TYPE</span><select name="rule_type"><?php foreach (['Seasonal', 'Weekend', 'Long Stay'] as $type) :
-        ?><option <?= $pr['rule_type'] === $type ? 'selected' : ''?>><?= $type?></option><?php endforeach;?></select></label><label class="mock-field"><span>ADJUSTMENT PERCENT</span><input type="number" name="adjust_percent" min="-100" max="300" step="0.01" value="<?= esc($pr['adjust_percent'])?>" required><small>Use a negative number for a discount.</small></label><label class="mock-field"><span>SEASON START DATE</span><input type="date" name="start_date" value="<?= esc($pr['start_date'] ?? '')?>"></label><label class="mock-field"><span>SEASON END DATE</span><input type="date" name="end_date" value="<?= esc($pr['end_date'] ?? '')?>"></label><label class="mock-field"><span>LONG-STAY MINIMUM NIGHTS</span><input type="number" name="min_nights" min="1" max="255" value="<?= esc($pr['min_nights'] ?? '')?>"></label><label class="mock-field"><span>STATUS</span><select name="status"><option <?= $pr['status'] === 'Active' ? 'selected' : ''?>>Active</option><option <?= $pr['status'] === 'Inactive' ? 'selected' : ''?>>Inactive</option></select></label></div><div class="panel-actions"><button class="mock-button primary">Save pricing rule</button><a class="mock-button outline" href="?page=pricing-rules">Cancel</a></div></form><?php endif;?>
+<?php
+    $ruleFormId = (int) ($_GET['id'] ?? 0);
+    $ruleForm = $_SESSION['pricing_rule_form'][$ruleFormId] ?? [];
+    unset($_SESSION['pricing_rule_form'][$ruleFormId]);
+    $ruleErrors = $ruleForm['errors'] ?? [];
+    if ($pr['rule_type'] === 'Weekend') {
+        $pr['rule_name'] = 'Weekend Rate (Sat & Sun nights)';
+    }
+    $pr = array_replace($pr, $ruleForm['values'] ?? []);
+    $firstAllowedDate = date('Y-m-d', strtotime('+1 day'));
+
+    // 在栏位下方显示 PHP 校验讯息。 / Show the PHP validation message under its field.
+    $showRuleError = static function (string $field) use ($ruleErrors): void {
+        if (isset($ruleErrors[$field])) {
+            ?><small class="field-error" data-validation-message role="alert"><?= esc($ruleErrors[$field]) ?></small><?php
+        }
+    };
+?>
+<form id="pricing-rule-form" class="mock-panel customer-form pricing-rule-form-page" method="post">
+    <input type="hidden" name="action" value="save_pricing_rule">
+    <input type="hidden" name="rule_id" value="<?= (int) $pr['rule_id'] ?>">
+    <h2><?= $pr['rule_id'] ? 'Edit rule' : 'Add pricing rule' ?></h2>
+
+    <div class="mock-form-grid">
+        <label class="mock-field">
+            <span>RULE NAME</span>
+            <input name="rule_name" value="<?= esc($pr['rule_name']) ?>" maxlength="100" required
+                <?= isset($ruleErrors['rule_name']) ? 'aria-invalid="true"' : '' ?>>
+            <?php $showRuleError('rule_name'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>HOMESTAY</span>
+            <select name="homestay_id">
+                <option value="0">All homestays</option>
+                <?php foreach ($homestays as $h) : ?>
+                    <option value="<?= (int) $h['homestay_id'] ?>"
+                        <?= (int) $pr['homestay_id'] === (int) $h['homestay_id'] ? 'selected' : '' ?>>
+                        <?= esc($h['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+
+        <label class="mock-field">
+            <span>RULE TYPE</span>
+            <select name="rule_type" <?= isset($ruleErrors['rule_type']) ? 'aria-invalid="true"' : '' ?>>
+                <?php foreach (['Seasonal', 'Weekend', 'Long Stay'] as $type) : ?>
+                    <option <?= $pr['rule_type'] === $type ? 'selected' : '' ?>><?= $type ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php $showRuleError('rule_type'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>ADJUSTMENT PERCENT</span>
+            <input type="number" name="adjust_percent" min="-100" max="300" step="0.01"
+                value="<?= esc($pr['adjust_percent']) ?>" required
+                <?= isset($ruleErrors['adjust_percent']) ? 'aria-invalid="true"' : '' ?>>
+            <small>Use a negative number for a discount.</small>
+            <?php $showRuleError('adjust_percent'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>SEASON START DATE</span>
+            <input type="date" name="start_date" min="<?= esc($firstAllowedDate) ?>"
+                value="<?= esc($pr['start_date'] ?? '') ?>"
+                data-range-start data-required-message="Please choose a start date."
+                data-min-message="Please choose a future start date."
+                <?= isset($ruleErrors['start_date']) ? 'aria-invalid="true"' : '' ?>>
+            <?php $showRuleError('start_date'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>SEASON END DATE</span>
+            <input type="date" name="end_date" min="<?= esc($firstAllowedDate) ?>"
+                value="<?= esc($pr['end_date'] ?? '') ?>"
+                data-range-end data-required-message="Please choose an end date."
+                data-min-message="Please choose a future end date."
+                <?= isset($ruleErrors['end_date']) ? 'aria-invalid="true"' : '' ?>>
+            <?php $showRuleError('end_date'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>LONG-STAY MINIMUM NIGHTS</span>
+            <input type="number" name="min_nights" min="1" max="255"
+                value="<?= esc($pr['min_nights'] ?? '') ?>"
+                data-required-message="Enter a minimum stay of 1 to 255 nights."
+                <?= isset($ruleErrors['min_nights']) ? 'aria-invalid="true"' : '' ?>>
+            <?php $showRuleError('min_nights'); ?>
+        </label>
+
+        <label class="mock-field">
+            <span>STATUS</span>
+            <select name="status" <?= isset($ruleErrors['status']) ? 'aria-invalid="true"' : '' ?>>
+                <option <?= $pr['status'] === 'Active' ? 'selected' : '' ?>>Active</option>
+                <option <?= $pr['status'] === 'Inactive' ? 'selected' : '' ?>>Inactive</option>
+            </select>
+            <?php $showRuleError('status'); ?>
+        </label>
+    </div>
+
+    <div class="panel-actions">
+        <button class="mock-button primary">Save pricing rule</button>
+        <a class="mock-button outline" href="?page=pricing-rules">Cancel</a>
+    </div>
+</form>
+<?php endif; ?>
 
 <?php endif; ?>
 

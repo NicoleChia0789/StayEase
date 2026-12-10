@@ -75,6 +75,41 @@ document.addEventListener("DOMContentLoaded", () => {
             if (field) field.value = button.dataset.stagedPhotoIndex || "";
         }),
     );
+    // 结束日期不能早于开始日期。 / Keep the end date on or after the start date.
+    document.querySelectorAll("[data-range-start]").forEach((startDate) => {
+        const endDate = startDate.form.querySelector("[data-range-end]");
+        const syncEndDate = () => {
+            const validStart = startDate.value && startDate.value >= startDate.min;
+            endDate.min = validStart ? startDate.value : startDate.min;
+            endDate.dataset.minMessage = validStart
+                ? "End date must be on or after the start date."
+                : "Please choose a future end date.";
+        };
+
+        startDate.addEventListener("input", syncEndDate);
+        startDate.addEventListener("change", syncEndDate);
+        syncEndDate();
+    });
+    const pricingRuleForm = document.querySelector("#pricing-rule-form");
+    if (pricingRuleForm) {
+        const ruleType = pricingRuleForm.elements.namedItem("rule_type");
+        const startDate = pricingRuleForm.elements.namedItem("start_date");
+        const endDate = pricingRuleForm.elements.namedItem("end_date");
+        const nights = pricingRuleForm.elements.namedItem("min_nights");
+
+        // 按规则类型要求填写日期或最低晚数。 / Require dates or a minimum stay according to the rule type.
+        const syncPricingRuleFields = () => {
+            const seasonal = ruleType.value === "Seasonal";
+            const longStay = ruleType.value === "Long Stay";
+            startDate.required = endDate.required = seasonal;
+            startDate.disabled = endDate.disabled = !seasonal;
+            nights.required = longStay;
+            nights.disabled = !longStay;
+        };
+
+        ruleType.addEventListener("change", syncPricingRuleFields);
+        syncPricingRuleFields();
+    }
     document.querySelectorAll("form").forEach((form) => {
         if (!form.querySelector("[required]")) return;
         form.noValidate = true;
@@ -137,9 +172,12 @@ document.addEventListener("DOMContentLoaded", () => {
                     message.className = "required-field-message";
                     message.dataset.validationMessage = "";
                     message.setAttribute("role", "alert");
-                    message.textContent = control.validity.valueMissing
-                        ? "This field is required."
-                        : control.validationMessage;
+                    message.textContent = control.validationMessage;
+                    if (control.validity.valueMissing) {
+                        message.textContent = control.dataset.requiredMessage || "This field is required.";
+                    } else if (control.validity.rangeUnderflow && control.dataset.minMessage) {
+                        message.textContent = control.dataset.minMessage;
+                    }
                     const ratingPicker = control.type === "radio"
                         ? control.closest(".review-star-picker")
                         : null;
