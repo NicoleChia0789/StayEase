@@ -14,7 +14,7 @@ if ($pdo) {
 ?>
 <section class="mock-panel refund-requests-panel" id="refund-requests">
   <div class="panel-heading"><div><h2>Cancellation refund requests</h2><p>Review the policy, decide on pending requests, and record a refund only after it has been sent.</p></div></div>
-  <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when check-in is at least 24 hours away. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
+  <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when cancellations made within 24 hours of payment. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
   <div class="refund-request-list">
     <?php foreach ($refundRequests as $request) :
         $statusClass = strtolower(str_replace(' ', '-', (string) $request['status'])); ?>
