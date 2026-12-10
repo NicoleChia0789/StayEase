@@ -23,7 +23,7 @@ function app_setting(string $key, string $default = ''): string
     // Load .env only once, then reuse the values for later settings.
     if ($fileValues === null) {
         $fileValues = [];
-        $envFile = dirname(__DIR__) . '/.env';
+        $envFile = dirname(__DIR__, 2) . '/.env';
 
         $lines = @file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
         foreach ($lines as $line) {
