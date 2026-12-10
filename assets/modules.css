@@ -5237,6 +5237,7 @@ textarea:focus-visible {
     }
 }
 .payment-full-summary {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -5259,6 +5260,9 @@ textarea:focus-visible {
     color: var(--text-secondary, #63665e);
 }
 .payment-full-summary strong {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
     font-size: 23px;
     color: var(--text-primary, #1b362d);
 }

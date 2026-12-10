@@ -833,7 +833,7 @@ $baseFiltered = array_values(array_filter($all, function ($s) use ($search, $loc
 $checkIn = trim($_GET['check_in'] ?? '');
 $checkOut = trim($_GET['check_out'] ?? '');
 if ($page === 'stays' && $pdo && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkIn) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkOut) && $checkIn >= date('Y-m-d') && $checkOut > $checkIn) {
-    $baseFiltered = array_values(array_filter($baseFiltered, function ($s) use ($pdo, $checkIn, $checkOut){$q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+    $baseFiltered = array_values(array_filter($baseFiltered, function ($s) use ($pdo, $checkIn, $checkOut){$q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
         $q->execute([$s['homestay_id'], $checkOut, $checkIn]);
         $booked = (int) $q->fetchColumn();
         $q = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
@@ -886,7 +886,7 @@ if ($page === 'stay' && isset($_GET['draft']) && current_user() && $pdo) {
     $q->execute([(int) $_GET['draft'], current_user()['user_id']]);
     $activeDraft = $q->fetch() ?: null;
     if ($activeDraft && $stay && (int) $activeDraft['homestay_id'] === (int) $stay['homestay_id'] && $activeDraft['check_in'] && $activeDraft['check_out']) {
-        $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+        $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
         $q->execute([$stay['homestay_id'], $activeDraft['check_out'], $activeDraft['check_in']]);
         $q2 = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
         $q2->execute([$stay['homestay_id'], $activeDraft['check_out'], $activeDraft['check_in']]);

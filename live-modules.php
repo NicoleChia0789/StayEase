@@ -549,7 +549,7 @@ if ($liveBooking) {
                                                                                                                                 $booked = [];
                                                                                                                                 $blocked = [];
                                                                                                                                 if ($pdo && $calHome) {
-                                                                                                                                    $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND status IN ('Pending','Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
+                                                                                                                                    $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
                                                                                                                                     $q->execute([$calHome, $nextMonth, $monthStart]);
                                                                                                                                     $booked = $q->fetchAll();
                                                                                                                                     $q = $pdo->prepare("SELECT start_date,end_date,reason FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
@@ -612,7 +612,7 @@ if ($liveBooking) {
 <?php if (! $blocks) :
         ?><p>No active date blocks.</p><?php endif;?></section></div><?php endif;?>
 <?php elseif ($page === 'payment-success') : ?>
-<div class="screen-title"><div><span class="eyebrow">PAYMENT RECORDED</span><h1>Your stay is confirmed.</h1><p>Your payment record is available below. No money was transferred.</p></div></div>
+<div class="screen-title"><div><span class="eyebrow">PAYMENT RECORDED</span><h1>Your stay is confirmed.</h1><p>Your payment record is available below.</p></div></div>
 <?php if ($paymentSuccess && $paymentSuccess['booking_status'] !== 'Cancelled') :
     ?><section class="mock-panel payment-success-card"><span class="payment-success-mark" aria-hidden="true">✓</span><h2><?= esc($paymentSuccess['homestay'])?></h2><p>Booking <?= display_public_id('BKG', $paymentSuccess['booking_id'])?> · <?= money($paymentSuccess['amount'])?> · <?= esc($paymentSuccess['payment_method'])?></p><p>Payment reference: <?= esc($paymentSuccess['reference_no'] ?: 'Not supplied')?></p><div class="panel-actions"><a class="mock-button primary" href="?page=my-booking&amp;id=<?= (int) $paymentSuccess['booking_id']?>">View booking details</a><a class="mock-button outline" href="?page=receipt&amp;id=<?= (int) $paymentSuccess['payment_id']?>">View receipt</a><a class="mock-button outline" href="?page=bookings">My bookings</a></div></section><?php else :
         ?><div class="empty-state"><h2>Payment record not found</h2><a class="mock-button outline" href="?page=payments-customer">Return to payment history</a></div><?php endif;?>
@@ -780,7 +780,7 @@ endif;?>
     <div class="receipt-status"><small>PAYMENT RECEIPT</small><b><?= esc(strtoupper($livePayment['status']))?></b></div>
   </header>
   <section class="receipt-intro">
-    <div><span class="eyebrow">PAYMENT RECORD</span><h2>Payment recorded</h2><p>No money was transferred or charged.</p></div>
+    <div><span class="eyebrow">PAYMENT RECORD</span><h2>Payment recorded</h2><p>Your payment details are listed below.</p></div>
     <div class="receipt-paid-amount"><small>AMOUNT RECORDED</small><strong><?= money_precise($livePayment['amount'])?></strong><span><?= esc(date('j F Y', strtotime($receiptDate)))?></span></div>
   </section>
   <section class="receipt-reference-grid" aria-label="Receipt references">
