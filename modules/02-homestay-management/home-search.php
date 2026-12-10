@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 02 - Homestay Management
+ * Assigned Student: Chia Koh Suan
+ * File: home-search.php
+ * Purpose: Public home page homestay search form.
+ * 中文说明：首页的房源搜索表单，供顾客选择地点、日期和人数。
+ */
+
 // 首页搜索使用的共用变量由 index.php 准备。 / Shared search values are prepared by index.php.
 global $locationOptions, $location, $checkIn, $checkOut, $guestFilter;
 ?>

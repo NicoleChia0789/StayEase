@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 05 - Payment Management
+ * Assigned Student: Siow Pei En
+ * File: receipt-pdf.php
+ * Purpose: Generate a PDF payment receipt.
+ * 中文说明：读取已付款记录并生成可打印的 PDF 收据。
+ */
+
 
 // 生成一页式付款收据 PDF。 / Create a one-page payment receipt without extra libraries.
 // 数据库连接由主路由提供。 / The main router provides the database connection.
@@ -6,7 +15,7 @@ global $pdo;
 $paymentId = (int) ($_GET["id"] ?? 0);
 $q = $pdo
     ? $pdo->prepare(
-        "SELECT p.*,b.user_id,b.booking_id,b.check_in,b.check_out,b.guests,b.total_price,b.room_total,b.rule_discount,b.promo_discount,u.full_name customer,u.phone customer_phone,h.name homestay,h.address,h.check_in_time,h.check_out_time FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE p.payment_id=? AND (b.user_id=? OR ?)",
+        "SELECT p.*,b.user_id,b.booking_id,b.check_in,b.check_out,b.guests,b.total_price,b.room_total,b.rule_discount,b.promo_discount,u.full_name customer,u.phone customer_phone,h.name homestay,h.address,h.check_in_time,h.check_out_time FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE p.payment_id=? AND (b.user_id=? OR ?=1)",
     )
     : null;
 if (! $q) {
@@ -16,7 +25,7 @@ if (! $q) {
 $q->execute([
     $paymentId,
     current_user()["user_id"],
-    current_user()["role"] === "Staff",
+    (int) (current_user()["role"] === "Staff"),
 ]);
 $receipt = $q->fetch();
 if (

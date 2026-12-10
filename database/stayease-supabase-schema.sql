@@ -85,6 +85,7 @@ CREATE TABLE public.promo_codes (
     status varchar(10) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
     created_at timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at timestamp without time zone,
     CONSTRAINT chk_promo_percent CHECK (
         discount_type <> 'Percent'
         OR discount_value <= 100
@@ -107,6 +108,7 @@ CREATE TABLE public.pricing_rules (
     status varchar(10) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
     created_at timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at timestamp without time zone,
     CONSTRAINT chk_rules_seasonal CHECK (
         rule_type <> 'Seasonal'
         OR (
@@ -217,6 +219,7 @@ CREATE TABLE public.payments (
             'Online Banking',
             'E-Wallet',
             'Bank Transfer',
+            'Cash',
             'Other'
         )
     ),
@@ -279,7 +282,8 @@ CREATE TABLE public.booking_refund_requests (
     decided_by integer REFERENCES public.users (user_id),
     decided_at timestamp without time zone,
     processed_by integer REFERENCES public.users (user_id),
-    processed_at timestamp without time zone
+    processed_at timestamp without time zone,
+    closed_at timestamp without time zone
 );
 
 CREATE INDEX idx_refund_request_status ON public.booking_refund_requests (status);

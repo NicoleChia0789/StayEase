@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 01 - User Management
+ * Assigned Student: Chia Koh Suan
+ * File: customer-management.php
+ * Purpose: Staff customer directory, customer details and account forms.
+ * 中文说明：显示员工的顾客目录、顾客详情及账号管理表单。
+ */
+
 // 员工管理顾客资料的页面。 / Staff pages for finding and updating customer accounts.
 // 页面名称由主路由传入。 / The main router supplies the current page name.
 global $page;
@@ -54,7 +63,7 @@ if ($page === 'customers') {
       <?php if (! $pdo) :
           ?><div class="availability-note">Customer records are unavailable because StayEase could not connect to MySQL. Start the XAMPP MySQL service and import <code>database/stayease.sql</code>.</div><?php else : ?>
       <div class="metric-row"><div><small>TOTAL CUSTOMERS</small><b><?= $counts['all'] ?></b><span>Customer accounts</span></div><div><small>ACTIVE</small><b><?= $counts['Active'] ?></b><span>Can sign in and book</span></div><div><small>INACTIVE</small><b><?= $counts['Inactive'] ?></b><span>History retained</span></div></div>
-      <section class="mock-panel"><form class="toolbar-row" method="get"><input type="hidden" name="page" value="customers"><div class="mock-search">⌕ <input name="q" value="<?= esc($query) ?>" placeholder="Search name, email or phone"></div><select name="status"><option value="">All account statuses</option><option value="Active" <?= $status === 'Active' ? 'selected' : '' ?>>Active</option><option value="Inactive" <?= $status === 'Inactive' ? 'selected' : '' ?>>Inactive</option></select><button class="mock-button outline">Search</button></form>
+      <section class="mock-panel"><form class="toolbar-row" method="get"><input type="hidden" name="page" value="customers"><div class="mock-search">⌕ <input name="q" value="<?= esc($query) ?>" placeholder="Search name, email or phone" aria-label="Search customers by name, email or phone"></div><select name="status"><option value="">All account statuses</option><option value="Active" <?= $status === 'Active' ? 'selected' : '' ?>>Active</option><option value="Inactive" <?= $status === 'Inactive' ? 'selected' : '' ?>>Inactive</option></select><button class="mock-button outline">Search</button></form>
         <div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>PHONE</th><th>BOOKINGS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
         <?php foreach ($customers as $row) :
             ?><tr><td><?= esc($row['full_name']) ?><small class="table-subtext">ID <?= display_public_id('USR', $row['user_id']) ?></small></td><td><?= esc($row['email']) ?></td><td><?= esc(display_malaysia_phone((string) $row['phone'])) ?></td><td><?= (int) $row['bookings'] ?></td><td><span class="pill <?= $row['status'] === 'Active' ? 'active' : 'inactive' ?>"><?= esc($row['status']) ?></span></td><td><a class="text-link" href="?page=customer-detail&id=<?= (int) $row['user_id'] ?>">View / edit →</a></td></tr><?php endforeach;

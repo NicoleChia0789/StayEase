@@ -1114,6 +1114,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 String(value || "")
                     .toLowerCase()
                     .replace(/[^a-z0-9]+/g, "");
+            const missingFacilities = [];
             (suggestions.facilities || []).forEach((item) => {
                 const key = normalize(item);
                 const match = Array.from(
@@ -1127,8 +1128,30 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (match && !match.checked) {
                     match.checked = true;
                     changedFields.push(match);
+                } else if (!match && String(item).trim()) {
+                    missingFacilities.push(String(item).trim());
                 }
             });
+            if (missingFacilities.length) {
+                form.querySelectorAll("[data-ai-new-facility]").forEach((input) =>
+                    input.remove(),
+                );
+                missingFacilities.forEach((facility) => {
+                    const input = document.createElement("input");
+                    input.type = "hidden";
+                    input.name = "new_facilities[]";
+                    input.value = facility;
+                    input.dataset.aiNewFacility = "true";
+                    form.append(input);
+                });
+                const addFacilityButton = form.querySelector(
+                    'button[name="action"][value="add_facility"]',
+                );
+                if (addFacilityButton) {
+                    addFacilityButton.click();
+                    return;
+                }
+            }
             form.querySelectorAll(
                 "[data-ai-source],[data-ai-facility]",
             ).forEach((input) =>
@@ -1139,20 +1162,28 @@ document.addEventListener("DOMContentLoaded", () => {
                     ),
                 ),
             );
-            event.currentTarget.textContent =
-                "Suggestions added to blank fields — review before saving";
+            event.currentTarget.textContent = changedFields.length
+                ? "Suggestions added — highlighted fields need your review"
+                : "No blank fields were changed. Check the form values above";
             event.currentTarget.disabled = true;
-            const firstChangedField = changedFields[0];
+            const highlightedFields = changedFields.map(
+                (field) =>
+                    field.closest(".mock-field, .facility-check-grid label") ||
+                    field,
+            );
+            const firstChangedField = highlightedFields[0];
+            highlightedFields.forEach((field) => {
+                field.classList.add("ai-applied-field");
+                window.setTimeout(
+                    () => field.classList.remove("ai-applied-field"),
+                    3500,
+                );
+            });
             if (firstChangedField) {
                 firstChangedField.scrollIntoView({
                     behavior: "smooth",
                     block: "center",
                 });
-                firstChangedField.classList.add("ai-applied-field");
-                window.setTimeout(
-                    () => firstChangedField.classList.remove("ai-applied-field"),
-                    1800,
-                );
             }
         });
     const description = document.querySelector("#description-text");

@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 05 - Payment Management
+ * Assigned Student: Siow Pei En
+ * File: refund-requests-panel.php
+ * Purpose: Staff refund request queue and actions.
+ * 中文说明：显示员工退款申请队列、审核决策和退款处理操作。
+ */
+
 // 员工可在这里查看取消退款申请，并分开处理审核与退款完成状态。
 // Staff can review cancellation refunds and record approval separately from completion.
 // 共用数据库连接由主路由提供。 / The main router provides the shared database connection.
@@ -7,14 +16,14 @@ $refundRequests = [];
 if ($pdo) {
     $bookingFilter = max(0, (int) ($_GET['booking_id'] ?? 0));
     $customerFilter = max(0, (int) ($_GET['customer_id'] ?? 0));
-    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.closed_at IS NULL AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY FIELD(r.status,'Pending Approval','Approved','Rejected','Refunded','No Refund Due'),r.requested_at DESC");
+    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.closed_at IS NULL AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY CASE r.status WHEN 'Pending Approval' THEN 1 WHEN 'Approved' THEN 2 WHEN 'Rejected' THEN 3 WHEN 'Refunded' THEN 4 WHEN 'No Refund Due' THEN 5 ELSE 6 END,r.requested_at DESC");
     $query->execute([$bookingFilter, $bookingFilter, $customerFilter, $customerFilter]);
     $refundRequests = $query->fetchAll();
 }
 ?>
 <section class="mock-panel refund-requests-panel" id="refund-requests">
   <div class="panel-heading"><div><h2>Cancellation refund requests</h2><p>Review the policy, decide on pending requests, and record a refund only after it has been sent.</p></div></div>
-  <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when cancellations made within 24 hours of payment. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
+  <details class="refund-policy"><summary>Refund policy</summary><div class="refund-policy-grid"><p><b>Within 24 hours of payment</b><span>100% refund when check-in is at least 24 hours away. This grace period takes priority.</span></p><p><b>7 or more days before check-in</b><span>100% refund.</span></p><p><b>3–6 days before check-in</b><span>50% refund.</span></p><p><b>Less than 3 days before check-in</b><span>No refund.</span></p></div></details>
   <div class="refund-request-list">
     <?php foreach ($refundRequests as $request) :
         $statusClass = strtolower(str_replace(' ', '-', (string) $request['status'])); ?>

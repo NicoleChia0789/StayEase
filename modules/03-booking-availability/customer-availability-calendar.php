@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 03 - Booking and Availability
+ * Assigned Student: Edalene Tay Xin Lei
+ * File: customer-availability-calendar.php
+ * Purpose: Customer date selection calendar for booking.
+ * 中文说明：显示顾客选择入住日期、退房日期和入住人数的日历。
+ */
+
 // 顾客预订时使用的日期日历。 / Customer calendar for choosing stay dates.
 // 这些资料由主路由和数据库模块提供。 / The router and database module provide these shared values.
 global $page, $homestays, $customers, $pdo;
@@ -59,7 +68,7 @@ $calendarPricingRules = $calendarPricingRules ?? [];
 // 确保人数至少为一位，并设置日历结果的初始状态。 / Set a valid guest count and default result values.
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
 $todayCheckInPassed = $calendarHome
-    && $requestedIn === date('Y-m-d')
+    && date('Y-m-d') === $requestedIn
     && date('H:i:s') >= (string) ($calendarHome['check_in_time'] ?? '15:00:00');
 $availabilityChecked = false;
 $stayDatesAvailable = null;

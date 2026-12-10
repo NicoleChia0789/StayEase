@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 02 - Homestay Management
+ * Assigned Student: Chia Koh Suan
+ * File: ai-description-service.php
+ * Purpose: Prepare uploaded photos and request a Gemini description.
+ * 中文说明：整理房源照片并调用 Gemini 生成可编辑的描述建议。
+ */
+
 
 // 负责把房源资料和照片送到 Gemini。 / Sends homestay details and photos to Gemini.
 declare(strict_types=1);

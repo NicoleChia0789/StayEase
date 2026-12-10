@@ -1,15 +1,23 @@
 # StayEase
 
-StayEase is a PHP and MySQL homestay booking website prototype based on the supplied Figma Make design. It uses the existing `database/stayease.sql` data model and adds persistent, per-customer booking drafts.
+StayEase is a PHP homestay booking website prototype based on the supplied Figma Make design. The team uses a shared Supabase PostgreSQL database. A local MySQL database is also supported.
 
-## Run locally with XAMPP
+## Run locally with XAMPP and the team Supabase database
+
+1. Pull the latest code into the StayEase folder under `C:\xampp\htdocs`.
+2. In XAMPP Control Panel, open **Apache → Config → PHP (php.ini)**. Enable `extension=pdo_pgsql` by removing its leading semicolon if present, then restart Apache.
+3. Copy the settings from [`.env.example`](.env.example) into your local `.env`. If you already have a `.env`, keep your existing settings and add or update only the database entries.
+4. Open the team's existing Supabase project. In **Connect → Session pooler**, copy the host and pooler username into `.env`, and use the database password provided privately by the project owner. Keep port `5432`, database `postgres`, and SSL mode `require`. Keep your completed `.env` out of Git.
+5. Open `http://localhost/StayEase/` with Apache running. The shared database is already populated. Each teammate uses the same database, so bookings and edits are shared. MySQL can be stopped for this setup.
+
+## Use a separate local MySQL database
 
 1. Start Apache and MySQL in the XAMPP Control Panel.
 2. For a fresh setup, import `database/stayease.sql` through phpMyAdmin, then import `database/curate-verified-homestays.sql`. On an existing database, import that same curation file after your previous setup migrations. It keeps listing rows and booking/draft history, retires duplicate or illustrative listing IDs 14–24, corrects the verified OUG, Seapark and Kuala Lumpur suite details, and adds eight more real property examples. The final inventory has 12 active listings with distinct official property photos. StayEase availability and the listed rates remain demonstration data and do not reflect live inventory or current quotes from the property owners.
 3. Open `http://localhost/StayEase/`.
-4. Optional database overrides can be set in the Apache environment: `STAYEASE_DB_HOST`, `STAYEASE_DB_NAME`, `STAYEASE_DB_USER`, and `STAYEASE_DB_PASSWORD`. The defaults are `127.0.0.1`, `stayease`, `root`, and an empty password.
+4. Set `STAYEASE_DB_DRIVER=mysql` in your local `.env`. Optional overrides are `STAYEASE_DB_HOST`, `STAYEASE_DB_NAME`, `STAYEASE_DB_USER`, and `STAYEASE_DB_PASSWORD`. The defaults are `127.0.0.1`, `stayease`, `root`, and an empty password.
 
-On its first database connection, the site creates `booking_drafts` if it is missing. Drafts belong to a user, retain homestay/date/guest/promo/request details, and do not reserve dates. If MySQL is unavailable, the public discovery pages show sample stays; account and draft persistence need MySQL.
+The application expects the selected database's tables to be in place. Import `database/stayease.sql` only for a fresh MySQL database because that setup script recreates its tables. Drafts belong to a user, retain homestay/date/guest/promo/request details, and do not reserve dates. Account and draft storage require a working database connection.
 
 Demo accounts in the supplied SQL use password `Password123`:
 
@@ -18,9 +26,9 @@ Demo accounts in the supplied SQL use password `Password123`:
 
 ## Included screens
 
-- Responsive public pages for home, homestay search, property details, sign-in, registration, profile and bookings.
+- Desktop public pages for home, homestay search, property details, sign-in, registration, profile and bookings.
 - `?page=prototype` screen catalogue with 38 labeled screen concepts across all six modules. These links open the corresponding current website routes; they are not separate page files.
-- PHP/MySQL modules for customer management, homestay inventory and AI description editing, booking and availability, promotions and pricing rules, payments and invoices, and reviews.
+- PHP modules for customer management, homestay inventory and AI description editing, booking and availability, promotions and pricing rules, payments and invoices, and reviews.
 - `docs/mockup-screen-guide.md` contains a categorized explanation and route for each of the 38 screens, plus screenshot capture guidance.
 - StayEase branding, MYR sample data, no customer AI recommendations or chatbot, and predefined staff accounts in the SQL seed.
 

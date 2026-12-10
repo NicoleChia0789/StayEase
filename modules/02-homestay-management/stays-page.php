@@ -1,4 +1,13 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 02 - Homestay Management
+ * Assigned Student: Chia Koh Suan
+ * File: stays-page.php
+ * Purpose: Public homestay search results and filters.
+ * 中文说明：显示房源搜索结果、筛选选项与房源卡片。
+ */
+
 // 房源搜索结果及筛选选项。 / Homestay search results and filters.
 // 搜索资料和筛选结果由 index.php 准备。 / index.php prepares the search values and filtered listings.
 global $locationOptions, $pdo, $location, $checkIn, $checkOut, $search,

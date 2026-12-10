@@ -1,11 +1,20 @@
 <?php
+/*
+ * Project: StayEase
+ * Module: 02 - Homestay Management
+ * Assigned Student: Chia Koh Suan
+ * File: stay-detail.php
+ * Purpose: Public details and booking entry for one homestay.
+ * 中文说明：显示单间房源详情及进入预订流程的入口。
+ */
+
 // 显示单个房源的资料和预订入口。 / Show one homestay's details and booking entry.
 // 功能：确认房源照片路径有效，否则使用占位图。输入：照片路径。输出：可显示的路径。
 // Purpose: Check a listing photo path or use the placeholder. Input: photo path. Output: displayable path.
 // 主路由提供房源和图片资料。 / The main router provides the listing and photo data.
 global $stay, $stayImages, $all, $pdo;
 $detailPhoto = static function (string $path): string {
-    if (preg_match('~^https?://~i', $path) || is_file(__DIR__ . '/' . ltrim($path, '/')))
+    if (preg_match('~^https?://~i', $path) || is_file(dirname(__DIR__, 2) . '/' . ltrim($path, '/')))
         return $path;
     return 'assets/homestay-placeholder.svg';
 };
