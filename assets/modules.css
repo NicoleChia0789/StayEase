@@ -4182,15 +4182,24 @@ textarea:focus-visible {
     align-self: start;
 }
 .block-date-details .block-date-filter {
-    position: sticky;
-    top: -24px;
-    z-index: 2;
     padding: 10px 0;
     background: transparent;
 }
 .block-date-filter select {
     flex: 1;
     min-width: 180px;
+}
+.current-blocks-list {
+    max-height: clamp(16rem, 48vh, 28rem);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-inline-end: 12px;
+    scrollbar-gutter: stable;
+    scrollbar-color: #71644b #e7dfcf;
+}
+.current-blocks-list:focus-visible {
+    outline: 2px solid var(--text-secondary, #4a5a50);
+    outline-offset: 3px;
 }
 .block-date-details .block-item {
     padding: 14px 0;

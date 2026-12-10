@@ -238,13 +238,16 @@ function sync_booking_statuses(PDO $pdo): void
 // Purpose: Advance booking states and close stale payment rows. Input: PDO connection. Output: none.
 function sync_postgres_booking_statuses(PDO $pdo): void
 {
-    $pdo->exec("INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
+    // Send the ordered status updates together to avoid a network trip for each one.
+    // 一次送出按顺序执行的状态更新，减少与云端数据库来回通讯。
+    $pdo->exec(<<<'SQL'
+        INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
         SELECT b.booking_id,b.total_price,'Full','Other','Pending','Awaiting customer payment selection.'
         FROM bookings b
         WHERE b.status='Pending' AND b.total_price>0
-        AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id)");
+        AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id);
 
-    $pdo->exec("UPDATE bookings b
+        UPDATE bookings b
         SET status='Cancelled',cancel_reason='Payment deadline passed before check-in',cancelled_at=CURRENT_TIMESTAMP
         FROM homestays h
         WHERE h.homestay_id=b.homestay_id
@@ -255,9 +258,9 @@ function sync_postgres_booking_statuses(PDO $pdo): void
               WHERE p.booking_id=b.booking_id
                 AND p.status IN ('Paid','Partially Refunded')
                 AND p.amount>p.refund_amount
-          )");
+          );
 
-    $pdo->exec("UPDATE bookings b
+        UPDATE bookings b
         SET status='Cancelled',cancel_reason='Dates became unavailable after another booking was confirmed',cancelled_at=CURRENT_TIMESTAMP
         FROM homestays h
         WHERE h.homestay_id=b.homestay_id
@@ -270,9 +273,9 @@ function sync_postgres_booking_statuses(PDO $pdo): void
                 AND other.status IN ('Confirmed','Checked-in')
                 AND b.check_in<other.check_out
                 AND b.check_out>other.check_in
-          )");
+          );
 
-    $pdo->exec("UPDATE payments p
+        UPDATE payments p
         SET status='Void'
         FROM bookings b
         WHERE b.booking_id=p.booking_id
@@ -281,23 +284,23 @@ function sync_postgres_booking_statuses(PDO $pdo): void
               'Payment deadline passed before check-in',
               'Dates became unavailable after another booking was confirmed'
           )
-          AND p.status='Pending'");
+          AND p.status='Pending';
 
-    $pdo->exec("UPDATE bookings b
+        UPDATE bookings b
         SET status='Checked-out'
         FROM homestays h
         WHERE h.homestay_id=b.homestay_id
           AND b.status IN ('Confirmed','Checked-in')
-          AND (b.check_out + h.check_out_time)<=CURRENT_TIMESTAMP");
+          AND (b.check_out + h.check_out_time)<=CURRENT_TIMESTAMP;
 
-    $pdo->exec("UPDATE bookings b
+        UPDATE bookings b
         SET status='Checked-in'
         FROM homestays h
         WHERE h.homestay_id=b.homestay_id
           AND b.status='Confirmed'
-          AND (b.check_in + h.check_in_time)<=CURRENT_TIMESTAMP");
+          AND (b.check_in + h.check_in_time)<=CURRENT_TIMESTAMP;
 
-    $pdo->exec("UPDATE payments pending_payment
+        UPDATE payments pending_payment
         SET status='Void',remarks='Pending payment attempt closed because a successful payment was recorded.'
         FROM bookings b
         JOIN (
@@ -309,9 +312,9 @@ function sync_postgres_booking_statuses(PDO $pdo): void
         WHERE pending_payment.booking_id=b.booking_id
           AND pending_payment.status='Pending'
           AND b.status IN ('Confirmed','Checked-in','Checked-out')
-          AND settled.paid_total>=b.total_price");
+          AND settled.paid_total>=b.total_price;
 
-    $pdo->exec("UPDATE payments old_placeholder
+        UPDATE payments old_placeholder
         SET remarks='Pending payment attempt closed because a successful payment was recorded.'
         FROM bookings b
         JOIN (
@@ -324,7 +327,8 @@ function sync_postgres_booking_statuses(PDO $pdo): void
           AND old_placeholder.status='Void'
           AND old_placeholder.remarks='Awaiting customer payment selection.'
           AND b.status IN ('Confirmed','Checked-in','Checked-out')
-          AND settled.paid_total>=b.total_price");
+          AND settled.paid_total>=b.total_price;
+        SQL);
 }
 
 // 共用的小工具：文字安全显示、登录状态、金额和地点格式。
@@ -610,6 +614,14 @@ $demo = [
 // Purpose: Load listings that can be displayed. Input: none. Output: homestay data array.
 function stays(): array {
     global $demo;
+    static $activeStays = null;
+
+    // Reuse the same listing data if one request needs it in more than one component.
+    // 同一请求内多个组件需要房源资料时，共用第一次读到的结果。
+    if ($activeStays !== null) {
+        return $activeStays;
+    }
+
     $pdo = db();
     if (! $pdo)
         return $demo;
@@ -624,7 +636,8 @@ function stays(): array {
             $s['tags'] = ! empty($s['tag_list']) ? explode('|', $s['tag_list']) : [];
             unset($s['tag_list']);
         }
-        return $rows;
+        $activeStays = $rows;
+        return $activeStays;
     } catch (Throwable $e) {
         return $demo;
     }

@@ -31,11 +31,25 @@ $promos = [];
 $homestayFilterOptions = [];
 $paymentCustomers = [];
 if ($pdo) {
-    $homestays = $pdo->query("SELECT h.*,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image,COALESCE((SELECT AVG(r.rating) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible' AND r.is_demo=FALSE AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE))),0) rating,(SELECT COUNT(*) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible' AND r.is_demo=FALSE AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE))) review_count FROM homestays h WHERE h.name NOT LIKE 'Sample property %' AND h.name NOT IN ('The Tides Langkawi','Sawah Padi Cottage','Kasih Heritage Loft','Bukit Hijau Hillside House','Sora Glasshouse','Awan Rainforest House','Gua Villa Ipoh','Sekinchan Paddy Cabin','Riverside Melaka Townhouse','Desaru Beach House','Kinabalu Seaview Suite','Semporna Island Cabin') ORDER BY CASE WHEN h.status='Active' THEN 1 ELSE 0 END DESC,h.name")->fetchAll();
-    $customers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
-    $paymentCustomers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' ORDER BY full_name")->fetchAll();
-    $homestayFilterOptions = $pdo->query("SELECT homestay_id,name FROM homestays WHERE name NOT LIKE 'Sample property %' ORDER BY name")->fetchAll();
-    $promos = $pdo->query('SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>\'Cancelled\') used FROM promo_codes p WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC')->fetchAll();
+    // Load lists only for the pages that show them.
+    // 只为会使用这些资料的页面读取清单。
+    $bookingCalendar = $page === 'booking-flow'
+        && (($_GET['step'] ?? '') !== 'review' || current_user()['role'] === 'Staff');
+    if ($bookingCalendar || in_array($page, ['homestays-admin', 'ai-description', 'availability-calendar', 'blocked-date-form', 'pricing-rule-form'], true)) {
+        $homestays = $pdo->query("SELECT h.*,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image,COALESCE((SELECT AVG(r.rating) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible' AND r.is_demo=FALSE AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE))),0) rating,(SELECT COUNT(*) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible' AND r.is_demo=FALSE AND r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%' AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE))) review_count FROM homestays h WHERE h.name NOT LIKE 'Sample property %' AND h.name NOT IN ('The Tides Langkawi','Sawah Padi Cottage','Kasih Heritage Loft','Bukit Hijau Hillside House','Sora Glasshouse','Awan Rainforest House','Gua Villa Ipoh','Sekinchan Paddy Cabin','Riverside Melaka Townhouse','Desaru Beach House','Kinabalu Seaview Suite','Semporna Island Cabin') ORDER BY CASE WHEN h.status='Active' THEN 1 ELSE 0 END DESC,h.name")->fetchAll();
+    }
+    if ($bookingCalendar && current_user()['role'] === 'Staff') {
+        $customers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
+    }
+    if (in_array($page, ['booking-history', 'payments-admin'], true)) {
+        $paymentCustomers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' ORDER BY full_name")->fetchAll();
+    }
+    if (in_array($page, ['booking-history', 'pricing-rules', 'reviews-admin'], true)) {
+        $homestayFilterOptions = $pdo->query("SELECT homestay_id,name FROM homestays WHERE name NOT LIKE 'Sample property %' ORDER BY name")->fetchAll();
+    }
+    if (in_array($page, ['promotions', 'promotions-public'], true)) {
+        $promos = $pdo->query('SELECT p.*,(SELECT COUNT(*) FROM bookings b WHERE b.promo_id=p.promo_id AND b.status<>\'Cancelled\') used FROM promo_codes p WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC')->fetchAll();
+    }
 }
 $id = (int) ($_GET['id'] ?? 0);
 $liveBooking = null;

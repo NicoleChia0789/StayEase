@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // 页面路由、搜索条件和目前选中的房源。
 // Set the page route, search filters and the selected homestay.
 $page = $_GET['page'] ?? 'home';
-$all = stays();
+$all = in_array($page, ['home', 'stays', 'stay'], true) ? stays() : [];
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 if ($page === 'receipt-pdf') {
@@ -213,7 +213,7 @@ $maxGuestCapacity = max(8, (int) max(array_map(static fn($home) => (int) ($home[
 sort($locationOptions, SORT_NATURAL | SORT_FLAG_CASE);
 $legacyGuests = isset($_GET['adults']) ? (int) $_GET['adults'] + (int) ($_GET['children'] ?? 0) : (int) ($_GET['guests'] ?? 2);
 $guestFilter = max(1, min(16, $legacyGuests)); // 16 表示「超过 15 位」
-$facilityOptions = stay_facility_options($pdo);
+$facilityOptions = $page === 'stays' ? stay_facility_options($pdo) : [];
 $normalizeFacility = static fn(string $value): string => str_replace([' ', '-'], '_', strtolower(trim($value)));
 $facilityLabels = [];
 foreach ($facilityOptions as $key => $label)
@@ -227,14 +227,32 @@ $baseFiltered = array_values(array_filter($all, function ($s) use ($search, $loc
 }));
 $checkIn = trim($_GET['check_in'] ?? '');
 $checkOut = trim($_GET['check_out'] ?? '');
-if ($page === 'stays' && $pdo && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkIn) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkOut) && $checkIn >= date('Y-m-d') && $checkOut > $checkIn) {
-    $baseFiltered = array_values(array_filter($baseFiltered, function ($s) use ($pdo, $checkIn, $checkOut){$q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
-        $q->execute([$s['homestay_id'], $checkOut, $checkIn]);
-        $booked = (int) $q->fetchColumn();
-        $q = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
-        $q->execute([$s['homestay_id'], $checkOut, $checkIn]);
-        return $booked + (int) $q->fetchColumn() === 0;
-    }));
+if ($page === 'stays' && $pdo && $baseFiltered
+    && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkIn)
+    && preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkOut)
+    && $checkIn >= date('Y-m-d') && $checkOut > $checkIn) {
+    // Get all conflicting homestay IDs in one query instead of querying for each result.
+    // 一次读取所有有日期冲突的房源编号，避免逐间查询。
+    $q = $pdo->prepare(<<<'SQL'
+        SELECT homestay_id
+        FROM bookings
+        WHERE (
+            status IN ('Confirmed', 'Checked-in')
+            OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))
+        )
+          AND check_in < ? AND check_out > ?
+        UNION
+        SELECT homestay_id
+        FROM blocked_dates
+        WHERE status='Active'
+          AND start_date < ? AND end_date >= ?
+        SQL);
+    $q->execute([$checkOut, $checkIn, $checkOut, $checkIn]);
+    $unavailable = array_fill_keys($q->fetchAll(PDO::FETCH_COLUMN), true);
+    $baseFiltered = array_values(array_filter(
+        $baseFiltered,
+        static fn(array $stay): bool => !isset($unavailable[(int) $stay['homestay_id']])
+    ));
 }
 $facilityCounts = [];
 foreach ($facilityLabels as $key => $label) {
@@ -266,7 +284,7 @@ if ($sortOrder !== 'recommended')
         $difference = -$difference;
     return $difference ?: ((int) $a['homestay_id'] <=> (int) $b['homestay_id']);
 });
-$stay = isset($_GET['id']) ? find_stay((int) $_GET['id']) : null;
+$stay = $page === 'stay' && isset($_GET['id']) ? find_stay((int) $_GET['id']) : null;
 $stayImages = [];
 if ($stay && $pdo) {
     $q = $pdo->prepare('SELECT image_path FROM homestay_images WHERE homestay_id=? ORDER BY is_cover DESC,sort_order,image_id LIMIT 5');
@@ -294,11 +312,6 @@ if ($page === 'stay' && isset($_GET['draft']) && current_user() && $pdo) {
         if (! $p->fetch())
             $resumeWarnings[] = 'This promotion has expired or is no longer active. The estimate uses today’s base price.';}
 }
-$drafts = [];
-if ($page === 'bookings' && current_user() && $pdo) {
-    $q = $pdo->prepare('SELECT d.*,h.name,h.city,h.state,h.base_price,h.status homestay_status,(SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image FROM booking_drafts d JOIN homestays h ON h.homestay_id=d.homestay_id WHERE d.user_id=? ORDER BY d.updated_at DESC');
-    $q->execute([current_user()['user_id']]);
-    $drafts = $q->fetchAll();}
 // 每个页面默认返回到所属列表或流程上一步。
 // Choose a sensible parent page for each screen's back button.
 $backFallbacks = ['stay' => '?page=stays', 'booking-flow' => '?page=stay&id=' . (int) ($_GET['homestay_id'] ?? $_GET['id'] ?? 0), 'bookings' => '?', 'profile' => '?', 'customer-detail' => '?page=customers', 'customer-form' => '?page=customers', 'homestay-form' => '?page=homestays-admin', 'homestay-status' => '?page=homestays-admin', 'ai-description' => '?page=homestays-admin', 'blocked-date-form' => '?page=availability-calendar', 'availability-calendar' => '?page=booking-history', 'booking-detail' => '?page=booking-history', 'my-booking' => '?page=bookings', 'promotions' => '?page=customers', 'promotion-form' => '?page=promotions', 'pricing-rules' => '?page=customers', 'pricing-rule-form' => '?page=pricing-rules', 'payments-admin' => '?page=customers', 'refund-payment' => '?page=payments-admin', 'payment-detail' => current_user() && current_user()['role'] === 'Staff' ? '?page=payments-admin' : '?page=payments-customer', 'reviews-admin' => '?page=customers', 'receipt' => '?page=receipts-customer', 'invoice' => '?page=receipts-customer', 'review-form' => '?page=reviews-customer'];
@@ -311,7 +324,7 @@ $staffWorkspacePages = ['booking-flow', 'booking-history', 'booking-detail', 'ho
 $isStaffWorkspace = current_user() && current_user()['role'] === 'Staff' && in_array($page, $staffWorkspacePages, true);
 $staffTitle = match ($page) {
     'profile' => 'Profile','booking-history','booking-detail' => 'Bookings & availabilities','homestays-admin','homestay-form','homestay-status','ai-description' => 'Homestays','availability-calendar','blocked-date-form' => 'Availability','customers','customer-detail','customer-form' => 'Customer management','promotions','promotion-form' => 'Discounts & promotions','pricing-rules','pricing-rule-form' => 'Pricing rules','payments-admin','payment-detail','refund-payment' => 'Payments','reviews-admin' => 'Reviews',default => 'Workspace'};
-?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?= esc($page === 'home' ? 'StayEase — Extraordinary stays' : ucfirst(str_replace('-', ' ', $page)) . ' — StayEase') ?></title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/style.css?v=20261210-supabase-prep"><link rel="stylesheet" href="assets/modules.css?v=20261210-supabase-prep"></head><body class="<?= $isStaffWorkspace ? 'staff-layout' : '' ?>">
+?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?= esc($page === 'home' ? 'StayEase — Extraordinary stays' : ucfirst(str_replace('-', ' ', $page)) . ' — StayEase') ?></title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/style.css?v=20261210-supabase-prep"><link rel="stylesheet" href="assets/modules.css?v=20261210-current-blocks-scroll"></head><body class="<?= $isStaffWorkspace ? 'staff-layout' : '' ?>">
 <?php if ($isStaffWorkspace) : ?>
 <aside class="staff-sidebar"><div class="staff-sidebar-head"><a class="staff-brand" href="?page=customers"><img src="assets/stayease-logo-transparent.png" alt="StayEase"></a><button type="button" class="staff-sidebar-toggle" data-staff-sidebar-toggle aria-label="Collapse management menu" aria-expanded="true" title="Collapse management menu">‹</button></div><span class="staff-nav-label">MANAGEMENT</span><nav><?php foreach ([['customers', 'Customer management', '♙'], ['homestays-admin', 'Homestay management', '⌖'], ['booking-history', 'Bookings & availabilities', '▦'], ['promotions', 'Discounts & promotions', '☆'], ['pricing-rules', 'Pricing rules', '◇'], ['payments-admin', 'Payments', '▤'], ['reviews-admin', 'Reviews', '☷']] as [$route,$label,$icon]) :
     $navPages = match ($route) {

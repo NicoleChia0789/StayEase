@@ -32,15 +32,14 @@
     $myRows = [];
     $myBookingHomestays = [];
     if ($pdo && current_user()['role'] === 'User') {
-        if (db_driver($pdo) === 'pgsql') {
-            $expire = $pdo->prepare("UPDATE bookings b SET status='Cancelled',cancel_reason='Payment deadline passed before check-in',cancelled_at=CURRENT_TIMESTAMP FROM homestays h WHERE h.homestay_id=b.homestay_id AND b.user_id=? AND b.status='Pending' AND (b.check_in+h.check_in_time)<=CURRENT_TIMESTAMP AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded') AND p.amount>p.refund_amount)");
-            $voidExpiredPayments = $pdo->prepare("UPDATE payments p SET status='Void' FROM bookings b WHERE b.booking_id=p.booking_id AND b.user_id=? AND b.status='Cancelled' AND b.cancel_reason='Payment deadline passed before check-in' AND p.status='Pending'");
-        } else {
+        // PostgreSQL already expires unpaid bookings and voids their pending payments during connection setup.
+        // PostgreSQL 在连接时已处理超时未付款的订单和对应付款，无需在这里重复执行。
+        if (db_driver($pdo) === 'mysql') {
             $expire = $pdo->prepare("UPDATE bookings b JOIN homestays h ON h.homestay_id=b.homestay_id SET b.status='Cancelled',b.cancel_reason='Payment deadline passed before check-in',b.cancelled_at=NOW() WHERE b.user_id=? AND b.status='Pending' AND TIMESTAMP(b.check_in,h.check_in_time)<=NOW() AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded') AND p.amount>p.refund_amount)");
             $voidExpiredPayments = $pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE b.user_id=? AND b.status='Cancelled' AND b.cancel_reason='Payment deadline passed before check-in' AND p.status='Pending'");
+            $expire->execute([$userId]);
+            $voidExpiredPayments->execute([$userId]);
         }
-        $expire->execute([$userId]);
-        $voidExpiredPayments->execute([$userId]);
         $stayOptions = $pdo->prepare('SELECT DISTINCT h.homestay_id,h.name FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? ORDER BY h.name');
         $stayOptions->execute([$userId]);
         $myBookingHomestays = $stayOptions->fetchAll();
@@ -412,11 +411,29 @@ if ($liveBooking) {
   <div class="mock-form-grid"><label class="mock-field"><span>START DATE</span><input type="date" name="start_date" min="<?= date('Y-m-d')?>" value="<?= esc($blockValues['start_date'])?>" required></label><label class="mock-field"><span>END DATE (INCLUSIVE)</span><input type="date" name="end_date" min="<?= date('Y-m-d')?>" value="<?= esc($blockValues['end_date'])?>" required></label></div>
   <label class="mock-field"><span>REASON</span><select name="reason"><?php foreach (['Maintenance', 'Company Use', 'Other'] as $reason) :
       ?><option <?= $blockValues['reason'] === $reason ? 'selected' : ''?>><?= $reason?></option><?php endforeach;?></select></label><label class="mock-field"><span>NOTE</span><input name="note" value="<?= esc($blockValues['note'] ?? '')?>" maxlength="255"></label><div class="panel-actions"><button class="mock-button primary"><?= $editBlock ? 'Save changes' : 'Block dates'?></button><a class="mock-button outline" href="?page=availability-calendar">Cancel</a></div>
-</form><section class="mock-panel block-date-details"><div class="panel-heading"><div><h2>Current blocks</h2><p>Edit dates or remove a block from the calendar.</p></div></div><form class="toolbar-row block-date-filter" method="get"><input type="hidden" name="page" value="blocked-date-form"><select name="homestay_id"><option value="0">All homestays</option><?php foreach ($homestays as $h) :
+</form><section class="mock-panel block-date-details"><div class="panel-heading"><div><h2 id="current-blocks-heading">Current blocks</h2><p>Edit dates or remove a block from the calendar.</p></div></div><form class="toolbar-row block-date-filter" method="get"><input type="hidden" name="page" value="blocked-date-form"><select name="homestay_id"><option value="0">All homestays</option><?php foreach ($homestays as $h) :
     ?><option value="<?= (int) $h['homestay_id']?>" <?= (int) $h['homestay_id'] === $blockFilter ? 'selected' : ''?>><?= esc($h['name'])?></option><?php endforeach;?></select><button class="mock-button outline">Filter</button><a class="mock-button outline" href="?page=blocked-date-form">Clear</a></form>
-<?php foreach ($blocks as $b) :
-    ?><div class="block-item"><b><?= esc($b['homestay'])?> · <?= esc($b['start_date'])?> – <?= esc($b['end_date'])?></b><small><?= esc($b['reason'] . ($b['note'] ? ' · ' . $b['note'] : '') . ' · added by ' . $b['staff'])?></small><div class="panel-actions"><a class="mock-button outline" href="?page=blocked-date-form&id=<?= (int) $b['block_id']?>">Edit</a><form method="post" onsubmit="return confirm('Remove these blocked dates?')"><input type="hidden" name="action" value="remove_block"><input type="hidden" name="block_id" value="<?= (int) $b['block_id']?>"><button class="mock-button danger">Remove</button></form></div></div><?php endforeach;?>
-<?php if (! $blocks) :
-        ?><p>No active date blocks.</p><?php endif;?></section></div><?php endif;?>
+<?php if ($blocks) : ?>
+    <div class="current-blocks-list" role="region" aria-labelledby="current-blocks-heading" tabindex="0">
+        <?php foreach ($blocks as $b) : ?>
+            <div class="block-item">
+                <b><?= esc($b['homestay'])?> · <?= esc($b['start_date'])?> – <?= esc($b['end_date'])?></b>
+                <small><?= esc($b['reason'] . ($b['note'] ? ' · ' . $b['note'] : '') . ' · added by ' . $b['staff'])?></small>
+
+                <div class="panel-actions">
+                    <a class="mock-button outline" href="?page=blocked-date-form&id=<?= (int) $b['block_id']?>">Edit</a>
+                    <form method="post" onsubmit="return confirm('Remove these blocked dates?')">
+                        <input type="hidden" name="action" value="remove_block">
+                        <input type="hidden" name="block_id" value="<?= (int) $b['block_id']?>">
+                        <button class="mock-button danger">Remove</button>
+                    </form>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+<?php else : ?>
+    <p>No active date blocks.</p>
+<?php endif; ?>
+</section></div><?php endif; ?>
 
 <?php endif; ?>
