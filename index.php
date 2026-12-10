@@ -71,6 +71,8 @@ function db(): ?PDO {
             'homestays' => ['check_in_time' => "TIME NOT NULL DEFAULT '15:00:00'", 'check_out_time' => "TIME NOT NULL DEFAULT '12:00:00'"],
             'bookings' => ['cancel_request_status' => "ENUM('None','Pending','Approved','Rejected') NOT NULL DEFAULT 'None'", 'cancel_requested_at' => 'DATETIME NULL', 'cancel_decision_reason' => 'VARCHAR(255) NULL', 'cancel_decided_at' => 'DATETIME NULL'],
             'payments' => ['refund_reason' => 'VARCHAR(255) NULL', 'refunded_at' => 'DATETIME NULL'],
+            'promo_codes' => ['deleted_at' => 'DATETIME NULL'],
+            'pricing_rules' => ['deleted_at' => 'DATETIME NULL'],
             'reviews' => ['hidden_reason' => 'VARCHAR(255) NULL', 'hidden_by' => 'INT UNSIGNED NULL', 'hidden_at' => 'DATETIME NULL', 'is_demo' => 'TINYINT(1) NOT NULL DEFAULT 0']
         ] as $table => $columns) {
             foreach ($columns as $column => $definition) {
@@ -100,6 +102,14 @@ function db(): ?PDO {
             FROM bookings b
             WHERE b.status='Pending' AND b.total_price>0
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id)");
+
+        // 自动处理过期未付款和冲突订单，并推进已付款订单的入住状态。
+        // Automatically expire unpaid stays and move paid bookings through their stay dates.
+        $pdo->exec("UPDATE bookings b SET b.status='Cancelled',b.cancel_reason='Payment deadline passed before check-in',b.cancelled_at=NOW() WHERE b.status='Pending' AND b.check_in<=CURDATE() AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded') AND p.amount>p.refund_amount)");
+        $pdo->exec("UPDATE bookings b SET b.status='Cancelled',b.cancel_reason='Dates became unavailable after another booking was confirmed',b.cancelled_at=NOW() WHERE b.status='Pending' AND b.check_in>CURDATE() AND EXISTS (SELECT 1 FROM bookings other WHERE other.homestay_id=b.homestay_id AND other.booking_id<>b.booking_id AND other.status IN ('Confirmed','Checked-in') AND b.check_in<other.check_out AND b.check_out>other.check_in)");
+        $pdo->exec("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE b.status='Cancelled' AND (b.cancel_reason='Payment deadline passed before check-in' OR b.cancel_reason='Dates became unavailable after another booking was confirmed') AND p.status='Pending'");
+        $pdo->exec("UPDATE bookings b JOIN homestays h ON h.homestay_id=b.homestay_id SET b.status='Checked-out' WHERE b.status IN ('Confirmed','Checked-in') AND TIMESTAMP(b.check_out,h.check_out_time)<=NOW()");
+        $pdo->exec("UPDATE bookings b SET b.status='Checked-in' WHERE b.status='Confirmed' AND b.check_in<=CURDATE()");
 
         return $pdo;
     } catch (Throwable $e) {

@@ -6414,6 +6414,117 @@ textarea:focus-visible {
         flex-wrap: wrap;
     }
 }
+
+/* Keep staff filters, receipt rows and status labels readable. */
+.booking-filter-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.9fr) minmax(170px, 1fr) minmax(170px, 1fr) minmax(220px, 1.35fr) minmax(200px, 1.2fr) auto auto;
+    align-items: end;
+    gap: 12px;
+}
+
+.booking-filter-row select,
+.booking-filter-row .filter-date {
+    width: 100%;
+    min-width: 0;
+}
+
+.booking-filter-row .filter-date input {
+    width: 100%;
+}
+
+.booking-card-status.pending-payment {
+    background: #fff0cf;
+    color: #7b4e13;
+    border-color: #d5a44b;
+}
+
+.booking-card-status.void {
+    background: #fbe7e2;
+    color: #8d3f32;
+    border-color: #d9a095;
+}
+
+.review-policy-note {
+    margin: 0 0 18px;
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    background: var(--secondary-bg);
+}
+
+.review-policy-note summary {
+    color: var(--text-primary);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.review-policy-note p {
+    margin: 10px 0 0;
+    color: var(--text-secondary);
+    line-height: 1.55;
+}
+
+.ai-applied-field {
+    outline: 3px solid #b59461 !important;
+    outline-offset: 2px;
+    transition: outline-color 0.2s ease;
+}
+
+.receipt-list-panel {
+    overflow: visible;
+}
+
+.receipt-list-panel .mock-table-wrap {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+.receipt-list-panel .mock-table {
+    min-width: 1120px;
+    table-layout: auto;
+}
+
+.receipt-list-panel .mock-table th,
+.receipt-list-panel .mock-table td {
+    overflow-wrap: normal;
+}
+
+.receipt-list-panel .mock-table td:nth-child(4),
+.receipt-list-panel .mock-table td:nth-child(6),
+.receipt-list-panel .mock-table td:nth-child(7),
+.receipt-list-panel .mock-table td:nth-child(8) {
+    white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+    .booking-filter-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .receipt-list-panel .mock-table {
+        min-width: 0;
+        table-layout: auto;
+    }
+
+    .receipt-list-panel .mock-table td:nth-child(4),
+    .receipt-list-panel .mock-table td:nth-child(6),
+    .receipt-list-panel .mock-table td:nth-child(7),
+    .receipt-list-panel .mock-table td:nth-child(8) {
+        white-space: normal;
+    }
+
+    .booking-filter-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .booking-filter-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
 .customer-calendar-day.past-day,
 .calendar-day.past-day {
     background: #dedad1 !important;

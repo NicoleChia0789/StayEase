@@ -1085,6 +1085,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } catch {
                 return;
             }
+            const changedFields = [];
             [
                 ["bedrooms", "bedrooms"],
                 ["bathrooms", "bathrooms"],
@@ -1097,8 +1098,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     !field.value &&
                     value !== null &&
                     value !== undefined
-                )
+                ) {
                     field.value = String(value);
+                    changedFields.push(field);
+                }
             });
             // 功能：清除文字中的大小写和非英数字，供设施名称比对。输入：文字。输出：标准化文字。
             // Purpose: Normalize text for facility-name matching. Input: text. Output: lowercase alphanumeric text.
@@ -1116,7 +1119,10 @@ document.addEventListener("DOMContentLoaded", () => {
                         input.parentElement?.querySelector("span")?.textContent;
                     return normalize(label) === key;
                 });
-                if (match) match.checked = true;
+                if (match && !match.checked) {
+                    match.checked = true;
+                    changedFields.push(match);
+                }
             });
             form.querySelectorAll(
                 "[data-ai-source],[data-ai-facility]",
@@ -1131,6 +1137,18 @@ document.addEventListener("DOMContentLoaded", () => {
             event.currentTarget.textContent =
                 "Suggestions added to blank fields — review before saving";
             event.currentTarget.disabled = true;
+            const firstChangedField = changedFields[0];
+            if (firstChangedField) {
+                firstChangedField.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                });
+                firstChangedField.classList.add("ai-applied-field");
+                window.setTimeout(
+                    () => firstChangedField.classList.remove("ai-applied-field"),
+                    1800,
+                );
+            }
         });
     const description = document.querySelector("#description-text");
     const descriptionCount = document.querySelector("[data-description-count]");

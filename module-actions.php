@@ -201,14 +201,14 @@ function saved_homestay_ai_photos(PDO $pdo, int $homestayId): array {
  * Output: none; redirects or displays the action result / 输出：无；会跳转或显示处理结果。
  */
 function handle_module_action(string $action, ?PDO $pdo): void {
-    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
+    $actions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'delete_promotion', 'save_pricing_rule', 'set_pricing_rule_status', 'delete_pricing_rule', 'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking', 'record_offline_payment', 'reject_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'submit_payment', 'cancel_payment', 'save_review', 'moderate_review', 'reply_review', 'save_profile', 'change_password', 'deactivate_account'];
     if (! in_array($action, $actions, true))
         return;
     if (! current_user()) {
         flash('Sign in to continue.', 'error');
         go('?page=login');
     }
-    $staffActions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'save_pricing_rule', 'set_pricing_rule_status', 'change_booking_status', 'staff_cancel_booking', 'record_offline_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'moderate_review', 'reply_review'];
+    $staffActions = ['save_homestay', 'add_facility', 'remove_staged_photo', 'remove_homestay_photo', 'set_homestay_status', 'delete_homestay', 'generate_ai_description', 'save_description', 'save_promotion', 'set_promotion_status', 'delete_promotion', 'save_pricing_rule', 'set_pricing_rule_status', 'delete_pricing_rule', 'change_booking_status', 'staff_cancel_booking', 'record_offline_payment', 'reject_payment', 'decide_cancel_request', 'decide_refund_request', 'record_approved_refund', 'close_refund_request', 'create_block', 'update_block', 'remove_block', 'moderate_review', 'reply_review'];
     if (in_array($action, $staffActions, true) && current_user()['role'] !== 'Staff') {
         http_response_code(403);
         exit('Staff access only.');
@@ -642,6 +642,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q->execute([$status, $id]);
             flash('Promotion status updated.');
             go('?page=promotions');}
+        if ($action === 'delete_promotion') {
+            $id = (int) ($_POST['promo_id'] ?? 0);
+            $q = $pdo->prepare("UPDATE promo_codes SET status='Inactive',deleted_at=NOW() WHERE promo_id=? AND deleted_at IS NULL");
+            $q->execute([$id]);
+            flash($q->rowCount() ? 'Promotion removed from the active list. Existing booking history is preserved.' : 'This promotion was already removed.', $q->rowCount() ? 'success' : 'error');
+            go('?page=promotions');}
         if ($action === 'save_pricing_rule') {
             $id = (int) ($_POST['rule_id'] ?? 0);
             $home = (int) ($_POST['homestay_id'] ?? 0);
@@ -673,6 +679,12 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q = $pdo->prepare('UPDATE pricing_rules SET status=? WHERE rule_id=?');
             $q->execute([$status, $id]);
             flash('Pricing rule status updated.');
+            go('?page=pricing-rules');}
+        if ($action === 'delete_pricing_rule') {
+            $id = (int) ($_POST['rule_id'] ?? 0);
+            $q = $pdo->prepare("UPDATE pricing_rules SET status='Inactive',deleted_at=NOW() WHERE rule_id=? AND deleted_at IS NULL");
+            $q->execute([$id]);
+            flash($q->rowCount() ? 'Pricing rule removed from the active list.' : 'This pricing rule was already removed.', $q->rowCount() ? 'success' : 'error');
             go('?page=pricing-rules');}
         // 预订流程：创建预订、记录线下付款及变更订单状态。
         // Booking flow: create bookings, record offline payments and update status.
@@ -1115,6 +1127,16 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             flash('Project payment record saved. No money was transferred. Your booking is confirmed.');
             go('?page=payment-success&id=' . $paymentId);
         }
+        if ($action === 'reject_payment') {
+            $paymentId = (int) ($_POST['payment_id'] ?? 0);
+            $reason = trim((string) ($_POST['rejection_reason'] ?? ''));
+            if ($paymentId < 1 || $reason === '' || strlen($reason) > 255) {
+                flash('Enter a rejection reason of up to 255 characters.', 'error');
+                go('?page=payment-detail&id=' . $paymentId);}
+            $q = $pdo->prepare("UPDATE payments SET status='Rejected',remarks=? ,verified_by=? WHERE payment_id=? AND status='Pending'");
+            $q->execute(['Rejected by staff: ' . $reason, current_user()['user_id'], $paymentId]);
+            flash($q->rowCount() ? 'Payment rejected. The reason is saved in payment details.' : 'This payment is no longer pending.', $q->rowCount() ? 'success' : 'error');
+            go('?page=payment-detail&id=' . $paymentId);}
         if ($action === 'cancel_payment') {
             $paymentId = (int) ($_POST['payment_id'] ?? 0);
             $q = $pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE p.payment_id=? AND p.status='Pending' AND b.user_id=?");

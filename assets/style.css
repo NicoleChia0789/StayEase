@@ -4156,3 +4156,32 @@ button.customer-calendar-day.blocked-day,
         width: min(78vw, 320px);
     }
 }
+
+/* Align staff back navigation with the content column, below the top bar. */
+.staff-layout .page-backbar {
+    left: 272px;
+    width: calc(100% - 296px);
+    padding-top: 12px;
+}
+
+@media (max-width: 900px) {
+    .staff-layout .page-backbar {
+        left: 228px;
+        width: calc(100% - 252px);
+    }
+
+    .staff-layout.staff-sidebar-collapsed .page-backbar {
+        left: 88px;
+        width: calc(100% - 112px);
+    }
+}
+
+@media (max-width: 700px) {
+    .staff-layout .page-backbar,
+    .staff-layout.staff-sidebar-collapsed .page-backbar {
+        left: auto;
+        width: calc(100% - 30px);
+        margin: 0 auto;
+        padding-top: 8px;
+    }
+}
