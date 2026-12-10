@@ -165,7 +165,7 @@ $text("StayEase", 104, 780, 22, "F2", [0.99, 0.97, 0.91]);
 $text("HOMESTAY  ·  MALAYSIA", 105, 762, 8, "F2", [0.88, 0.8, 0.65]);
 $rightText("PAYMENT RECEIPT", 564, 784, 15, "F2", [0.99, 0.97, 0.91]);
 $rightText(
-    "Receipt  PAY-" . str_pad((string) $paymentId, 6, "0", STR_PAD_LEFT),
+    "Receipt  " . display_public_id("PAY", $paymentId),
     564,
     763,
     9,
@@ -207,7 +207,7 @@ $text(
     [0.4, 0.45, 0.41],
 );
 $text("BOOKING REFERENCE", 362, 626, 8, "F2", [0.55, 0.43, 0.27]);
-$text("#" . (int) $receipt["booking_id"], 362, 606, 13, "F2");
+$text(display_public_id("BKG", $receipt["booking_id"]), 362, 606, 13, "F2");
 $text("Guests: " . (int) $receipt["guests"], 362, 588, 9, "F1", [
     0.4,
     0.45,
@@ -365,8 +365,8 @@ $pdf .=
     "\n%%EOF";
 header("Content-Type: application/pdf");
 header(
-    'Content-Disposition: attachment; filename="StayEase-receipt-PAY-' .
-        str_pad((string) $paymentId, 6, "0", STR_PAD_LEFT) .
+    'Content-Disposition: attachment; filename="StayEase-receipt-' .
+        display_public_id("PAY", $paymentId) .
         '.pdf"',
 );
 header("Content-Length: " . strlen($pdf));

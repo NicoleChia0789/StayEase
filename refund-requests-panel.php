@@ -20,7 +20,7 @@ if ($pdo) {
         $statusClass = strtolower(str_replace(' ', '-', (string) $request['status'])); ?>
       <article class="refund-request-card">
         <div class="refund-request-summary">
-          <div><span class="eyebrow">BOOKING #<?= (int) $request['booking_id'] ?></span><h3><?= esc($request['homestay'])?></h3><p><?= esc($request['customer'])?> · <?= esc($request['check_in'])?> – <?= esc($request['check_out'])?></p></div>
+          <div><span class="eyebrow">BOOKING <?= display_public_id('BKG', $request['booking_id']) ?></span><h3><?= esc($request['homestay'])?></h3><p><?= esc($request['customer'])?> · <?= esc($request['check_in'])?> – <?= esc($request['check_out'])?></p></div>
           <span class="payment-status <?= esc($statusClass)?>"><?= esc($request['status'])?></span>
         </div>
         <div class="refund-request-facts"><div><small>CANCELLATION REASON</small><p><?= nl2br(esc($request['cancellation_reason']))?></p></div><div><small>REQUESTED REFUND</small><strong><?= money_precise($request['requested_amount'])?></strong></div></div>

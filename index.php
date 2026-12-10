@@ -116,6 +116,16 @@ function esc($v): string
 {
     return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 }
+
+// 把数据库数字编号转换成报告使用的字母数字编号。
+// Format a numeric database ID as the alphanumeric reference used in the report.
+// 输入：编号前缀和数据库 ID。输出：前缀加四位数字，例如 BKG0001。
+// Input: ID prefix and database ID. Output: prefix plus four digits, such as BKG0001.
+function display_public_id(string $prefix, $id): string
+{
+    return strtoupper($prefix) . str_pad((string) max(0, (int) $id), 4, '0', STR_PAD_LEFT);
+}
+
 // 统一州名，避免搜索筛选出现重复的拼法。
 // Normalize state labels so filters do not show duplicate spellings.
 // 功能：统一州名显示。输入：州名文字。输出：标准州名。
