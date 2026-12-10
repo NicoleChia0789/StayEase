@@ -1182,8 +1182,20 @@
 .review-item:last-child {
     border: 0;
 }
-.review-item > b {
+.review-item-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+}
+.review-item-meta > b {
     font-size: 15px;
+}
+.review-item-meta > small {
+    font-size: 13px;
+    color: #717971;
+    white-space: nowrap;
 }
 .review-item > b small {
     font-size: 13px;
