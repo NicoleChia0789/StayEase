@@ -561,17 +561,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'login') {
         $email = strtolower(trim($_POST['email'] ?? ''));
         $password = $_POST['password'] ?? '';
-        $loginError = 'Email address was not found or is inactive.';
+        // Keep the email only when the account exists and the password needs correction.
+        // 只有邮箱账号存在但密码错误时，才保留邮箱方便顾客重试。
         if ($pdo) {
             $st = $pdo->prepare('SELECT user_id,full_name,email,password_hash,role,status FROM users WHERE email=?');
             $st->execute([$email]);
             $u = $st->fetch();
-            if ($u && $u['status'] === 'Active') {
-                $loginError = 'Password is incorrect.';
-            }
         } else
             $u = null;
-        if ($u && $u['status'] === 'Active' && password_verify($password, $u['password_hash'])) {
+        if (! $pdo) {
+            unset($_SESSION['login_email']);
+            flash('Sign in is temporarily unavailable. Please try again later.', 'error');
+            go('?page=login');
+        }
+        if (! $u) {
+            unset($_SESSION['login_email']);
+            flash('Email address is incorrect. Please check it and try again.', 'error');
+            go('?page=login');
+        }
+        if ($u['status'] !== 'Active') {
+            $_SESSION['login_email'] = $email;
+            flash('This account is inactive. Please contact staff for help.', 'error');
+            go('?page=login');
+        }
+        if (! password_verify($password, $u['password_hash'])) {
+            $_SESSION['login_email'] = $email;
+            flash('Password is incorrect. Please try again.', 'error');
+            go('?page=login');
+        }
+        if ($u && $u['status'] === 'Active') {
+            unset($_SESSION['login_email']);
             unset($u['password_hash']);
             session_regenerate_id(true);
             $_SESSION['user'] = $u;
@@ -965,6 +984,8 @@ $staffTitle = match ($page) {
 <?php elseif ($page === 'stay' && $stay) :
         require __DIR__ . '/stay-detail.php'; ?>
 <?php elseif (in_array($page, ['login', 'register', 'forgot-password'], true)) :
+            $loginEmailValue = $page === 'login' ? (string) ($_SESSION['login_email'] ?? '') : '';
+            unset($_SESSION['login_email']);
             ?><main class="auth-page"><div class="auth-image"></div><div class="auth-panel"><span class="eyebrow">WELCOME TO STAYEASE</span>
 <?php if ($page === 'forgot-password') :
     ?><h1>Reset your password.</h1><p>Enter your customer account email and choose a new password.</p><form method="post" class="auth-form"><input type="hidden" name="action" value="forgot_password"><label>Email address<input type="email" name="email" autocomplete="email" required></label><label>New password<input type="password" name="password" minlength="8" autocomplete="new-password" data-password-toggle required></label><label>Confirm new password<input type="password" name="confirm_password" minlength="8" autocomplete="new-password" data-password-toggle required></label><button class="button button-amber full">Update password</button></form><div class="auth-switch"><a href="?page=login">Return to sign in</a></div>
