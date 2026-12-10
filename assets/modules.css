@@ -5014,7 +5014,7 @@ textarea:focus-visible {
     top: -24px;
     z-index: 2;
     padding: 10px 0;
-    background: var(--card-background, #fff);
+    background: transparent;
 }
 .block-date-filter select {
     flex: 1;

@@ -2941,6 +2941,10 @@ textarea:focus-visible {
 .booking-promo-form .mock-field > div {
     display: flex;
     gap: 8px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent !important;
 }
 .booking-promo-form .mock-field input {
     flex: 1;
@@ -4128,7 +4132,7 @@ button.customer-calendar-day.blocked-day,
 }
 .customer-calendar-day.selected-arrival small,
 .customer-calendar-day.selected-departure small {
-    color: #fff !important;
+    color: #000 !important;
 }
 .calendar-legend i.booked-day {
     background: #3f7d4e !important;
