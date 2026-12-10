@@ -699,7 +699,10 @@ function handle_module_action(string $action, ?PDO $pdo): void {
             $q = $pdo->prepare("SELECT * FROM homestays WHERE homestay_id=? AND status='Active'");
             $q->execute([$home]);
             $stay = $q->fetch();
-            if (! $stay || ! $in || ! $out || $out <= $in || $in < date('Y-m-d') || $guests < 1 || $guests > (int) $stay['capacity']) {
+            $todayCheckInPassed = $stay
+                && $in === date('Y-m-d')
+                && date('H:i:s') >= (string) ($stay['check_in_time'] ?? '15:00:00');
+            if (! $stay || ! $in || ! $out || $out <= $in || $in < date('Y-m-d') || $todayCheckInPassed || $guests < 1 || $guests > (int) $stay['capacity']) {
                 flash('Choose an active homestay, valid future dates and a guest count within capacity.', 'error');
                 go('?page=booking-flow&step=dates');}
             $nights = (int) ((strtotime($out) - strtotime($in)) / 86400);
