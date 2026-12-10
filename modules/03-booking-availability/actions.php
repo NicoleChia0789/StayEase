@@ -9,6 +9,33 @@
  * Included within handle_module_action() to preserve its scope.
  */
 
+$calculateCancellationRefund = static function (array $booking, array $payments, ?string $homeCheckIn): array {
+    $paidTotal = 0.0;
+    $lastPaidAt = null;
+    foreach ($payments as $payment) {
+        if (! in_array($payment['status'], ['Paid', 'Partially Refunded', 'Refunded'], true))
+            continue;
+        $paidTotal += max(0, (float) $payment['amount'] - (float) $payment['refund_amount']);
+        $lastPaidAt = $payment['paid_time'];
+    }
+    $refundAmount = 0.0;
+    $refundStatus = 'No Refund Due';
+    if ($paidTotal > 0) {
+        $checkInTime = new DateTimeImmutable($booking['check_in'] . ' ' . ($homeCheckIn ?: '15:00:00'));
+        $hoursUntilCheckIn = ($checkInTime->getTimestamp() - (new DateTimeImmutable('now'))->getTimestamp()) / 3600;
+        $hoursSincePayment = $lastPaidAt ? ((new DateTimeImmutable('now'))->getTimestamp() - (new DateTimeImmutable($lastPaidAt))->getTimestamp()) / 3600 : INF;
+        if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24)
+            $refundAmount = $paidTotal;
+        elseif ($hoursUntilCheckIn >= 168)
+            $refundAmount = $paidTotal;
+        elseif ($hoursUntilCheckIn >= 72)
+            $refundAmount = $paidTotal * 0.5;
+        $refundAmount = round(min($paidTotal, $refundAmount), 2);
+        $refundStatus = $refundAmount > 0 ? 'Pending Approval' : 'No Refund Due';
+    }
+    return [$paidTotal, $refundAmount, $refundStatus];
+};
+
 if ($action === 'create_booking') {
     $home = (int) ($_POST['homestay_id'] ?? 0);
     $in = $_POST['check_in'] ?? '';
@@ -153,18 +180,28 @@ if ($action === 'staff_cancel_booking') {
     if (strlen($reason) > 255)
         $reason = substr($reason, 0, 255);
     $pdo->beginTransaction();
-    $q = $pdo->prepare("SELECT status,check_in,COALESCE((SELECT SUM(amount-refund_amount) FROM payments WHERE booking_id=bookings.booking_id AND status IN ('Paid','Partially Refunded')),0) paid FROM bookings WHERE booking_id=? FOR UPDATE");
+    $q = $pdo->prepare('SELECT status,check_in FROM bookings WHERE booking_id=? FOR UPDATE');
     $q->execute([$id]);
     $booking = $q->fetch();
     if (! $booking || ! in_array($booking['status'], ['Pending', 'Confirmed'], true) || $booking['check_in'] <= date('Y-m-d')) {
         $pdo->rollBack();
         flash('Only upcoming pending or confirmed bookings can be cancelled here.', 'error');
         go('?page=booking-detail&id=' . $id);}
+    $q = $pdo->prepare('SELECT payment_id,amount,refund_amount,status,COALESCE(paid_at,created_at) paid_time FROM payments WHERE booking_id=? ORDER BY COALESCE(paid_at,created_at),payment_id FOR UPDATE');
+    $q->execute([$id]);
+    $payments = $q->fetchAll();
+    $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
+    $homeQuery->execute([$id]);
+    [$paidTotal, $refundAmount, $refundStatus] = $calculateCancellationRefund($booking, $payments, $homeQuery->fetchColumn() ?: null);
     $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$id]);
     $q = $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status=CASE WHEN cancel_request_status='Pending' THEN 'Approved' ELSE 'None' END,cancel_reason=?,cancel_decision_reason=?,cancel_decided_at=CURRENT_TIMESTAMP,cancelled_at=CURRENT_TIMESTAMP WHERE booking_id=?");
     $q->execute([$reason, $reason, $id]);
+    if ($paidTotal > 0) {
+        $q = $pdo->prepare('INSERT INTO booking_refund_requests(booking_id,cancellation_reason,requested_amount,status) VALUES(?,?,?,?)');
+        $q->execute([$id, $reason, $refundAmount, $refundStatus]);
+    }
     $pdo->commit();
-    flash((float) $booking['paid'] > 0 ? 'Booking cancelled. Review and record any refund separately in Payments.' : 'Unpaid booking cancelled.');
+    flash($paidTotal <= 0 ? 'Unpaid booking cancelled.' : ($refundAmount > 0 ? 'Booking cancelled. A refund request for RM ' . number_format($refundAmount, 2) . ' is waiting for staff approval in Payments.' : 'Booking cancelled. The cancellation policy gives no refund.'));
     go('?page=booking-detail&id=' . $id);
 }
 
@@ -176,7 +213,7 @@ if ($action === 'decide_cancel_request') {
         flash('Choose approve or reject and enter a short decision reason.', 'error');
         go('?page=booking-history');}
     $pdo->beginTransaction();
-    $q = $pdo->prepare('SELECT status,cancel_request_status,check_in FROM bookings WHERE booking_id=? FOR UPDATE');
+    $q = $pdo->prepare('SELECT status,cancel_request_status,check_in,cancel_reason FROM bookings WHERE booking_id=? FOR UPDATE');
     $q->execute([$id]);
     $request = $q->fetch();
     if (! $request || $request['cancel_request_status'] !== 'Pending' || ! in_array($request['status'], ['Pending', 'Confirmed'], true) || ($decision === 'Approved' && $request['check_in'] <= date('Y-m-d'))) {
@@ -184,9 +221,21 @@ if ($action === 'decide_cancel_request') {
         flash('This request can only be approved before check-in.', 'error');
         go('?page=booking-history');}
     if ($decision === 'Approved') {
+        $q = $pdo->prepare('SELECT payment_id,amount,refund_amount,status,COALESCE(paid_at,created_at) paid_time FROM payments WHERE booking_id=? ORDER BY COALESCE(paid_at,created_at),payment_id FOR UPDATE');
+        $q->execute([$id]);
+        $payments = $q->fetchAll();
+        $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
+        $homeQuery->execute([$id]);
+        [$paidTotal, $refundAmount, $refundStatus] = $calculateCancellationRefund($request, $payments, $homeQuery->fetchColumn() ?: null);
+        $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$id]);
         $q = $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status='Approved',cancel_decision_reason=?,cancel_decided_at=NOW(),cancelled_at=NOW() WHERE booking_id=?");
         $q->execute([$decisionReason, $id]);
-        $message = 'Cancellation approved. The booking is now cancelled.';} else {
+        if ($paidTotal > 0) {
+            $reason = trim((string) $request['cancel_reason']) ?: 'Cancellation approved by staff';
+            $q = $pdo->prepare('INSERT INTO booking_refund_requests(booking_id,cancellation_reason,requested_amount,status) VALUES(?,?,?,?)');
+            $q->execute([$id, $reason, $refundAmount, $refundStatus]);
+        }
+        $message = $paidTotal <= 0 ? 'Cancellation approved. The unpaid booking is now cancelled.' : ($refundAmount > 0 ? 'Cancellation approved. A refund request for RM ' . number_format($refundAmount, 2) . ' is waiting for staff approval in Payments.' : 'Cancellation approved. The cancellation policy gives no refund.');} else {
             $q = $pdo->prepare("UPDATE bookings SET cancel_request_status='Rejected',cancel_decision_reason=?,cancel_decided_at=NOW() WHERE booking_id=?");
             $q->execute([$decisionReason, $id]);
             $message = 'Cancellation request rejected. The booking remains active.';}
@@ -218,33 +267,9 @@ if ($action === 'cancel_booking') {
     $q = $pdo->prepare("SELECT payment_id,amount,refund_amount,status,COALESCE(paid_at,created_at) paid_time FROM payments WHERE booking_id=? ORDER BY COALESCE(paid_at,created_at),payment_id FOR UPDATE");
     $q->execute([$id]);
     $payments = $q->fetchAll();
-    $paidTotal = 0.0;
-    $lastPaidAt = null;
-    foreach ($payments as $payment)
-        if (in_array($payment['status'], ['Paid', 'Partially Refunded', 'Refunded'], true)) {
-        $paidTotal += max(0, (float) $payment['amount'] - (float) $payment['refund_amount']);
-        $lastPaidAt = $payment['paid_time'];}
-    $refundAmount = 0.0;
-    $refundStatus = 'No Refund Due';
-    if ($paidTotal > 0) {
-        $checkInTime = new DateTimeImmutable($booking['check_in'] . ' 15:00:00');
-        $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
-        $homeQuery->execute([$id]);
-        $homeCheckIn = $homeQuery->fetchColumn();
-        if ($homeCheckIn)
-            $checkInTime = new DateTimeImmutable($booking['check_in'] . ' ' . $homeCheckIn);
-        $now = new DateTimeImmutable('now');
-        $hoursUntilCheckIn = ($checkInTime->getTimestamp() - $now->getTimestamp()) / 3600;
-        $hoursSincePayment = $lastPaidAt ? ($now->getTimestamp() - (new DateTimeImmutable($lastPaidAt))->getTimestamp()) / 3600 : INF;
-        if ($hoursSincePayment >= 0 && $hoursSincePayment <= 24)
-            $refundAmount = $paidTotal;
-        elseif ($hoursUntilCheckIn >= 168)
-            $refundAmount = $paidTotal;
-        elseif ($hoursUntilCheckIn >= 72)
-            $refundAmount = $paidTotal * 0.5;
-        $refundAmount = round(min($paidTotal, $refundAmount), 2);
-        $refundStatus = $refundAmount > 0 ? 'Pending Approval' : 'No Refund Due';
-    }
+    $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
+    $homeQuery->execute([$id]);
+    [$paidTotal, $refundAmount, $refundStatus] = $calculateCancellationRefund($booking, $payments, $homeQuery->fetchColumn() ?: null);
     $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$id]);
     $q = $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status='None',cancel_requested_at=NULL,cancel_reason=?,cancel_decision_reason=NULL,cancel_decided_at=NULL,cancelled_at=NOW() WHERE booking_id=? AND user_id=?");
     $q->execute([$reason, $id, current_user()['user_id']]);

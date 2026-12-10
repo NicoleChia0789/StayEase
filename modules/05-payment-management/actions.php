@@ -12,10 +12,9 @@
 if ($action === 'record_offline_payment') {
     $id = (int) ($_POST['booking_id'] ?? 0);
     $method = (string) ($_POST['payment_method'] ?? '');
-    $otherMethod = trim((string) ($_POST['other_payment_method'] ?? ''));
-    $allowedMethods = ['Bank Transfer', 'E-Wallet', 'Other'];
-    if (! in_array($method, $allowedMethods, true) || ($method === 'Other' && ($otherMethod === '' || strlen($otherMethod) > 80))) {
-        flash('Choose a supported payment method and describe it if you selected Other.', 'error');
+    $allowedMethods = ['Bank Transfer', 'E-Wallet'];
+    if (! in_array($method, $allowedMethods, true)) {
+        flash('Choose a supported payment method.', 'error');
         go('?page=booking-detail&id=' . $id);}
     $pdo->beginTransaction();
     $q = $pdo->prepare('SELECT status,total_price,check_in FROM bookings WHERE booking_id=? FOR UPDATE');
@@ -35,7 +34,7 @@ if ($action === 'record_offline_payment') {
         go('?page=booking-detail&id=' . $id);}
     $reference = 'STAFF-' . date('Ymd') . '-' . $id . '-' . strtoupper(bin2hex(random_bytes(3)));
     $type = $paid > 0 ? 'Balance' : 'Full';
-    $remarks = $method === 'Other' ? 'Other payment: ' . $otherMethod : 'Offline payment checked and recorded by staff.';
+    $remarks = 'Offline payment checked and recorded by staff.';
     $pdo->prepare("UPDATE payments SET status='Void',remarks='Pending payment attempt closed because a successful payment was recorded.' WHERE booking_id=? AND status='Pending'")->execute([$id]);
     $q = $pdo->prepare("INSERT INTO payments(booking_id,verified_by,amount,payment_type,payment_method,reference_no,status,remarks,paid_at) VALUES(?,?,?,?,?,?,'Paid',?,NOW())");
     $q->execute([$id, current_user()['user_id'], $due, $type, $method, $reference, $remarks]);
@@ -52,7 +51,7 @@ if ($action === 'decide_refund_request') {
     $decisionReason = trim((string) ($_POST['decision_reason'] ?? ''));
     if (! in_array($decision, ['Approved', 'Rejected'], true) || ($decision === 'Rejected' && $decisionReason === '') || strlen($decisionReason) > 255) {
         flash('Rejecting a refund requires a short reason.', 'error');
-        go('?page=payments-admin#refund-requests');}
+        go('?page=payments-admin#refund-request-' . $requestId);}
     $pdo->beginTransaction();
     $q = $pdo->prepare("SELECT status FROM booking_refund_requests WHERE refund_request_id=? FOR UPDATE");
     $q->execute([$requestId]);
@@ -60,20 +59,24 @@ if ($action === 'decide_refund_request') {
     if (! $request || $request['status'] !== 'Pending Approval') {
         $pdo->rollBack();
         flash('This refund request has already been reviewed.', 'error');
-        go('?page=payments-admin#refund-requests');}
+        go('?page=payments-admin#refund-request-' . $requestId);}
     $q = $pdo->prepare('UPDATE booking_refund_requests SET status=?,decision_reason=?,decided_by=?,decided_at=NOW() WHERE refund_request_id=?');
     $q->execute([$decision, $decisionReason ?: null, current_user()['user_id'], $requestId]);
     $pdo->commit();
     flash($decision === 'Approved' ? 'Refund approved. Record it as Refunded only after the money has actually been returned.' : 'Refund request rejected; the booking remains cancelled and the original payment record stays available.');
-    go('?page=payments-admin#refund-requests');
+    go('?page=payments-admin#refund-request-' . $requestId);
 }
 
 if ($action === 'close_refund_request') {
     $requestId = (int) ($_POST['refund_request_id'] ?? 0);
     $q = $pdo->prepare("UPDATE booking_refund_requests SET closed_at=NOW() WHERE refund_request_id=? AND closed_at IS NULL AND status IN ('Refunded','Rejected','No Refund Due')");
     $q->execute([$requestId]);
-    flash($q->rowCount() ? 'Completed refund request closed. Its details remain in the booking and payment records.' : 'This request is not ready to close.', $q->rowCount() ? 'success' : 'error');
-    go('?page=payments-admin#refund-requests');
+    $closed = $q->rowCount() > 0;
+    $nextQuery = $pdo->prepare("SELECT refund_request_id FROM booking_refund_requests WHERE closed_at IS NULL AND refund_request_id<>? AND status IN ('Pending Approval','Approved','Rejected','Refunded','No Refund Due') ORDER BY CASE status WHEN 'Pending Approval' THEN 1 WHEN 'Approved' THEN 2 WHEN 'Rejected' THEN 3 WHEN 'Refunded' THEN 4 WHEN 'No Refund Due' THEN 5 ELSE 6 END,requested_at ASC LIMIT 1");
+    $nextQuery->execute([$requestId]);
+    $nextRequestId = (int) ($nextQuery->fetchColumn() ?: 0);
+    flash($closed ? 'Completed refund request closed. Its details remain in the booking and payment records.' : 'This request is not ready to close.', $closed ? 'success' : 'error');
+    go('?page=payments-admin#' . ($closed && $nextRequestId ? 'refund-request-' . $nextRequestId : 'refund-requests'));
 }
 
 if ($action === 'record_approved_refund') {
@@ -81,7 +84,7 @@ if ($action === 'record_approved_refund') {
     $processedReason = trim((string) ($_POST['refund_reason'] ?? ''));
     if ($processedReason === '' || strlen($processedReason) > 255) {
         flash('Enter a short note confirming how the refund was processed.', 'error');
-        go('?page=payments-admin#refund-requests');}
+        go('?page=payments-admin#refund-request-' . $requestId);}
     $pdo->beginTransaction();
     $q = $pdo->prepare('SELECT booking_id,requested_amount,status FROM booking_refund_requests WHERE refund_request_id=? FOR UPDATE');
     $q->execute([$requestId]);
@@ -89,7 +92,7 @@ if ($action === 'record_approved_refund') {
     if (! $request || $request['status'] !== 'Approved' || (float) $request['requested_amount'] <= 0) {
         $pdo->rollBack();
         flash('Only an approved refund with a positive amount can be marked as processed.', 'error');
-        go('?page=payments-admin#refund-requests');}
+        go('?page=payments-admin#refund-request-' . $requestId);}
     $q = $pdo->prepare("SELECT payment_id,amount,refund_amount,status FROM payments WHERE booking_id=? AND status IN ('Paid','Partially Refunded','Refunded') ORDER BY COALESCE(paid_at,created_at),payment_id FOR UPDATE");
     $q->execute([(int) $request['booking_id']]);
     $paymentRows = $q->fetchAll();
@@ -109,20 +112,19 @@ if ($action === 'record_approved_refund') {
     if ($left > 0.001) {
         $pdo->rollBack();
         flash('The successful payment balance is lower than the approved refund. No refund record was changed.', 'error');
-        go('?page=payments-admin#refund-requests');}
+        go('?page=payments-admin#refund-request-' . $requestId);}
     $pdo->prepare("UPDATE booking_refund_requests SET status='Refunded',processed_by=?,processed_at=NOW() WHERE refund_request_id=?")->execute([current_user()['user_id'], $requestId]);
     $pdo->commit();
     flash('Refund marked as processed. Original payment receipts remain available.');
-    go('?page=payments-admin#refund-requests');
+    go('?page=payments-admin#refund-request-' . $requestId);
 }
 
 if ($action === 'submit_payment') {
     $booking = (int) ($_POST['booking_id'] ?? 0);
     $method = (string) ($_POST['payment_method'] ?? '');
-    $methods = ['Credit/Debit Card', 'Online Banking', 'E-Wallet', 'Other'];
+    $methods = ['Credit/Debit Card', 'Online Banking', 'E-Wallet'];
     $bank = (string) ($_POST['bank_name'] ?? '');
     $wallet = (string) ($_POST['wallet_name'] ?? '');
-    $otherMethod = trim((string) ($_POST['other_payment_method'] ?? ''));
     $remarks = null;
     $banks = ['Maybank', 'CIMB Bank', 'Public Bank', 'RHB Bank', 'Hong Leong Bank', 'AmBank', 'Bank Islam', 'UOB Malaysia', 'HSBC Malaysia'];
     $wallets = ["Touch 'n Go eWallet", 'GrabPay', 'Boost', 'ShopeePay'];
@@ -133,15 +135,10 @@ if ($action === 'submit_payment') {
     if ($method === 'E-Wallet' && ! in_array($wallet, $wallets, true)) {
         flash('Select your e-wallet to continue.', 'error');
         go($paymentReturn);}
-    if ($method === 'Other' && ($otherMethod === '' || strlen($otherMethod) > 80)) {
-        flash('Enter the other payment method (up to 80 characters).', 'error');
-        go($paymentReturn);}
     if ($method === 'Online Banking')
         $remarks = 'Bank selected: ' . $bank;
     if ($method === 'E-Wallet')
         $remarks = 'E-wallet selected: ' . $wallet;
-    if ($method === 'Other')
-        $remarks = 'Other payment: ' . $otherMethod;
     $reference = 'SE-' . date('Ymd') . '-' . $booking . '-' . strtoupper(bin2hex(random_bytes(3)));
     $pdo->beginTransaction();
     $q = $pdo->prepare('SELECT b.* FROM bookings b WHERE b.booking_id=? AND (b.user_id=? OR ?=1) FOR UPDATE');

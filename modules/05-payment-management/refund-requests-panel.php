@@ -16,7 +16,7 @@ $refundRequests = [];
 if ($pdo) {
     $bookingFilter = max(0, (int) ($_GET['booking_id'] ?? 0));
     $customerFilter = max(0, (int) ($_GET['customer_id'] ?? 0));
-    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.closed_at IS NULL AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY CASE r.status WHEN 'Pending Approval' THEN 1 WHEN 'Approved' THEN 2 WHEN 'Rejected' THEN 3 WHEN 'Refunded' THEN 4 WHEN 'No Refund Due' THEN 5 ELSE 6 END,r.requested_at DESC");
+    $query = $pdo->prepare("SELECT r.*,b.check_in,b.check_out,u.full_name customer,h.name homestay FROM booking_refund_requests r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.closed_at IS NULL AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) ORDER BY CASE r.status WHEN 'Pending Approval' THEN 1 WHEN 'Approved' THEN 2 WHEN 'Rejected' THEN 3 WHEN 'Refunded' THEN 4 WHEN 'No Refund Due' THEN 5 ELSE 6 END,r.requested_at ASC");
     $query->execute([$bookingFilter, $bookingFilter, $customerFilter, $customerFilter]);
     $refundRequests = $query->fetchAll();
 }
@@ -27,7 +27,7 @@ if ($pdo) {
   <div class="refund-request-list">
     <?php foreach ($refundRequests as $request) :
         $statusClass = strtolower(str_replace(' ', '-', (string) $request['status'])); ?>
-      <article class="refund-request-card">
+      <article class="refund-request-card" id="refund-request-<?= (int) $request['refund_request_id']?>">
         <div class="refund-request-summary">
           <div><span class="eyebrow">BOOKING <?= display_public_id('BKG', $request['booking_id']) ?></span><h3><?= esc($request['homestay'])?></h3><p><?= esc($request['customer'])?> · <?= esc($request['check_in'])?> – <?= esc($request['check_out'])?></p></div>
           <span class="payment-status <?= esc($statusClass)?>"><?= esc($request['status'])?></span>
@@ -42,7 +42,7 @@ if ($pdo) {
           </form>
         <?php elseif ($request['status'] === 'Approved') : ?>
           <form method="post" class="refund-request-actions refund-process-form"><input type="hidden" name="action" value="record_approved_refund"><input type="hidden" name="refund_request_id" value="<?= (int) $request['refund_request_id'] ?>">
-            <label class="mock-field"><span>PROCESSING NOTE</span><input name="refund_reason" maxlength="255" required placeholder="Refund sent by bank transfer / e-wallet"></label><button class="mock-button primary">Record refund processed</button>
+            <label class="mock-field"><span>REFUND METHOD & PROCESSING NOTE</span><input name="refund_reason" maxlength="255" required placeholder="Bank transfer · Maybank · Reference ABC123"></label><button class="mock-button primary">Record refund processed</button>
           </form>
         <?php elseif ($request['status'] === 'No Refund Due') :
             ?><p class="refund-decision-note">No staff action is needed under the cancellation policy.</p><?php endif;?>

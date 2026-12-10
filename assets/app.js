@@ -83,6 +83,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const clearValidation = (control) => {
             control.removeAttribute("aria-invalid");
             control.classList.remove("is-invalid");
+            const ratingPicker = control.closest(".review-star-picker");
+            if (control.type === "radio" && ratingPicker) {
+                const message = ratingPicker.nextElementSibling;
+                if (message?.matches("[data-validation-message]")) message.remove();
+                return;
+            }
             const fieldWrap = control.parentElement?.classList.contains(
                 "password-input-wrap",
             )
@@ -110,9 +116,17 @@ document.addEventListener("DOMContentLoaded", () => {
                 ).filter(
                     (control) => !control.disabled && control.type !== "hidden",
                 );
-                const invalid = controls.filter(
-                    (control) => !control.checkValidity(),
-                );
+                const invalid = [];
+                const invalidRadioGroups = new Set();
+                controls.forEach((control) => {
+                    if (control.checkValidity()) return;
+                    if (control.type === "radio") {
+                        const groupName = control.name || control.id;
+                        if (invalidRadioGroups.has(groupName)) return;
+                        invalidRadioGroups.add(groupName);
+                    }
+                    invalid.push(control);
+                });
                 controls.forEach((control) => clearValidation(control));
                 if (!invalid.length) return;
                 event.preventDefault();
@@ -126,6 +140,13 @@ document.addEventListener("DOMContentLoaded", () => {
                     message.textContent = control.validity.valueMissing
                         ? "This field is required."
                         : control.validationMessage;
+                    const ratingPicker = control.type === "radio"
+                        ? control.closest(".review-star-picker")
+                        : null;
+                    if (ratingPicker) {
+                        ratingPicker.insertAdjacentElement("afterend", message);
+                        return;
+                    }
                     const fieldWrap = control.parentElement?.classList.contains(
                         "password-input-wrap",
                     )
@@ -137,24 +158,25 @@ document.addEventListener("DOMContentLoaded", () => {
             },
             true,
         );
-        form.addEventListener("input", (event) => {
+        const clearValidControl = (event) => {
             const control = event.target;
+            if (!control.matches("input,select,textarea")) return;
+            if (control.type === "radio" && control.name) {
+                const radioGroup = controls.filter(
+                    (candidate) => candidate.type === "radio" && candidate.name === control.name,
+                );
+                if (radioGroup.some((candidate) => candidate.checked)) {
+                    radioGroup.forEach(clearValidation);
+                    return;
+                }
+            }
             if (
-                control.matches("input,select,textarea") &&
                 control.getAttribute("aria-invalid") === "true" &&
                 control.checkValidity()
-            )
-                clearValidation(control);
-        });
-        form.addEventListener("change", (event) => {
-            const control = event.target;
-            if (
-                control.matches("input,select,textarea") &&
-                control.getAttribute("aria-invalid") === "true" &&
-                control.checkValidity()
-            )
-                clearValidation(control);
-        });
+            ) clearValidation(control);
+        };
+        form.addEventListener("input", clearValidControl);
+        form.addEventListener("change", clearValidControl);
     });
     const menu = document.querySelector(".menu-toggle");
     const nav = document.querySelector(".main-nav");
