@@ -1182,22 +1182,25 @@
 .review-item:last-child {
     border: 0;
 }
-.review-item > b {
+.review-item-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+}
+.review-item-meta > b {
     font-size: 15px;
 }
-.review-item > b small {
+.review-item-meta > small {
     font-size: 13px;
     font-weight: 400;
     color: #747c74;
+    white-space: nowrap;
 }
 .review-item p {
     font-size: 15px;
     line-height: 1.6;
     color: #424c45;
-}
-.review-item > small {
-    font-size: 13px;
-    color: #717971;
 }
 .review-item blockquote {
     border-left: 3px solid #bb9365;
