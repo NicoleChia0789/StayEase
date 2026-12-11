@@ -130,13 +130,66 @@ function db(): ?PDO {
             $pdo->exec('SET time_zone = ' . $pdo->quote(date('P')));
         }
 
-        sync_booking_statuses($pdo);
+        // Public page views can arrive in quick succession. Re-running the booking and payment
+        // maintenance batch on every read adds avoidable round trips to a remote database.
+        // Keep mutations current, while sharing one maintenance pass across nearby GET requests.
+        if (($_SERVER['REQUEST_METHOD'] ?? 'CLI') === 'GET') {
+            sync_booking_statuses_if_due($pdo);
+        } else {
+            sync_booking_statuses($pdo);
+        }
         return $pdo;
     } catch (Throwable $e) {
         // Keep technical details in the server log, not in the page output.
         error_log('[StayEase] Database setup/query failed. SQLSTATE ' . (string) $e->getCode());
         $pdo = null;
         return null;
+    }
+}
+
+// Run periodic booking maintenance at most once per short window for this app/database pair.
+// The lock makes the check safe when several visitors open pages at the same time.
+function sync_booking_statuses_if_due(PDO $pdo, int $intervalSeconds = 30): void
+{
+    $driver = db_driver($pdo);
+    $host = $driver === 'pgsql'
+        ? app_setting('STAYEASE_SUPABASE_HOST')
+        : app_setting('STAYEASE_DB_HOST', '127.0.0.1');
+    $database = $driver === 'pgsql'
+        ? app_setting('STAYEASE_SUPABASE_DATABASE', 'postgres')
+        : app_setting('STAYEASE_DB_NAME', 'stayease');
+    $cacheKey = hash('sha256', __DIR__ . '|' . $driver . '|' . $host . '|' . $database);
+    $cachePath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+        . DIRECTORY_SEPARATOR . 'stayease-booking-sync-' . $cacheKey . '.lock';
+    $lock = @fopen($cachePath, 'c+');
+
+    // Keep correctness if the host does not provide a writable temporary directory.
+    if ($lock === false) {
+        sync_booking_statuses($pdo);
+        return;
+    }
+
+    try {
+        if (! flock($lock, LOCK_EX)) {
+            sync_booking_statuses($pdo);
+            return;
+        }
+
+        rewind($lock);
+        $lastSync = (int) trim((string) stream_get_contents($lock));
+        $now = time();
+        if ($lastSync === 0 || $now < $lastSync || ($now - $lastSync) >= max(1, $intervalSeconds)) {
+            sync_booking_statuses($pdo);
+            rewind($lock);
+            ftruncate($lock, 0);
+            fwrite($lock, (string) $now);
+            fflush($lock);
+        }
+    } finally {
+        if (is_resource($lock)) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 }
 
@@ -737,5 +790,5 @@ function stay_facility_options(?PDO $pdo = null): array {
                                         if ($guests > 0)
                                             $detailParams['guests'] = $guests;
                                         $detailUrl = '?' . http_build_query($detailParams);
-                                        return '<article class="stay-card"><div class="stay-image"><img src="' . $img . '" onerror="this.onerror=null;this.src=\'assets/homestay-placeholder.svg\'" alt="' . $name . ' photo"><a class="stay-image-link" href="' . $detailUrl . '" aria-label="View ' . $name . '"></a><span class="card-label">STAYEASE PICK</span></div><div class="stay-card-body"><div class="stay-card-meta"><span>' . $place . '</span><b>' . $rating . '</b></div><a href="' . $detailUrl . '"><h3>' . $name . '</h3></a><div class="stay-card-bottom"><span>' . $price . ' <small>/ night</small></span><a href="' . $detailUrl . '">' . ($draftId ? 'Choose this homestay ↗' : 'View stay ↗') . '</a></div></div></article>';
+                                        return '<article class="stay-card"><div class="stay-image"><img src="' . $img . '" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'assets/homestay-placeholder.svg\'" alt="' . $name . ' photo"><a class="stay-image-link" href="' . $detailUrl . '" aria-label="View ' . $name . '"></a><span class="card-label">STAYEASE PICK</span></div><div class="stay-card-body"><div class="stay-card-meta"><span>' . $place . '</span><b>' . $rating . '</b></div><a href="' . $detailUrl . '"><h3>' . $name . '</h3></a><div class="stay-card-bottom"><span>' . $price . ' <small>/ night</small></span><a href="' . $detailUrl . '">' . ($draftId ? 'Choose this homestay ↗' : 'View stay ↗') . '</a></div></div></article>';
                                     }
