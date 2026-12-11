@@ -110,11 +110,12 @@ function store_homestay_photo_uploads(PDO $pdo, int $homestayId, array $photos):
         $q = $pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,?,?)');
         foreach ($saved as $index => $photo) {
             $isCover = (int) $existingCount === 0 && ! (bool) $hasCover && $index === 0;
-            if (db_driver($pdo) !== 'pgsql') {
-                $isCover = $isCover ? 1 : 0;
-            }
-
-            $q->execute([$homestayId, $photo['relative'], $isCover, (int) $nextOrder + $index]);
+            // Bind the cover flag as a boolean so PDO does not send false as an empty string.
+            $q->bindValue(1, $homestayId, PDO::PARAM_INT);
+            $q->bindValue(2, $photo['relative'], PDO::PARAM_STR);
+            $q->bindValue(3, $isCover, PDO::PARAM_BOOL);
+            $q->bindValue(4, (int) $nextOrder + $index, PDO::PARAM_INT);
+            $q->execute();
         }
     } catch (Throwable $e) {
         foreach ($saved as $photo)
