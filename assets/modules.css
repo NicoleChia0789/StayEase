@@ -4301,7 +4301,10 @@ textarea:focus-visible {
     align-items: center;
     width: 100%;
 }
-.auth-form .password-input-wrap > input {
+.auth-form .password-input-wrap > input,
+.mock-field .password-input-wrap > input {
+    width: 100%;
+    min-width: 0;
     padding-right: 50px;
 }
 .auth-form label {
