@@ -51,20 +51,38 @@ $calendarGridEnd = date('Y-m-d', strtotime('+' . $calendarGridCount . ' days', s
 // 先准备空清单，避免没有数据库或房源时出现未定义资料。 / Start with empty result lists when no database is available.
 $calendarBookings = [];
 $calendarBlocks = [];
+$calendarPricingRules = [];
+$calendarRangesQuery = null;
 // 查询日历范围内的预订、封锁日期和有效价格规则。 / Load reservations, blocked dates and active pricing rules for this month.
 if ($pdo && $calendarHomeId) {
-    $q = $pdo->prepare("SELECT check_in,check_out,status FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
-    $q->execute([$calendarHomeId, $calendarGridEnd, $calendarGridStart]);
-    $calendarBookings = $q->fetchAll();
-    $q = $pdo->prepare("SELECT start_date,end_date FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
-    $q->execute([$calendarHomeId, $calendarGridEnd, $calendarGridStart]);
-    $calendarBlocks = $q->fetchAll();
+    $calendarRangesQuery = $pdo->prepare(<<<'SQL'
+        SELECT check_in AS start_date, check_out AS end_date, 'booking' AS range_kind
+        FROM bookings
+        WHERE homestay_id=?
+          AND (status IN ('Confirmed','Checked-in')
+            OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online')))
+          AND check_in < ? AND check_out > ?
+        UNION ALL
+        SELECT start_date, end_date, 'block' AS range_kind
+        FROM blocked_dates
+        WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?
+        SQL);
+    $calendarRangesQuery->execute([
+        $calendarHomeId, $calendarGridEnd, $calendarGridStart,
+        $calendarHomeId, $calendarGridEnd, $calendarGridStart,
+    ]);
+    foreach ($calendarRangesQuery->fetchAll() as $range) {
+        if ($range['range_kind'] === 'booking') {
+            $calendarBookings[] = $range;
+        } else {
+            $calendarBlocks[] = $range;
+        }
+    }
+
     $q = $pdo->prepare("SELECT rule_type,start_date,end_date,min_nights,adjust_percent FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
     $q->execute([$calendarHomeId]);
     $calendarPricingRules = $q->fetchAll();
 }
-// 没有价格规则时使用空清单，后续循环仍可正常执行。 / Use an empty list when no pricing rules were found.
-$calendarPricingRules = $calendarPricingRules ?? [];
 // 确保人数至少为一位，并设置日历结果的初始状态。 / Set a valid guest count and default result values.
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));
 $todayCheckInPassed = $calendarHome
@@ -89,15 +107,31 @@ elseif ($calendarDateFormatsValid && $todayCheckInPassed)
 elseif ($calendarDateFormatsValid && $requestedOut <= $requestedIn)
     $calendarInputMessages[] = 'Check-out must be later than check-in.';
 // 只有资料齐全且有效时，才检查日期冲突并计算价格。 / Check availability and price only after all inputs are valid.
-if ($pdo && $calendarHomeId && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && ! $todayCheckInPassed && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
+if ($calendarRangesQuery && $calendarHome && $calendarDateFormatsValid && $requestedIn >= date('Y-m-d') && ! $todayCheckInPassed && $requestedOut > $requestedIn && $calendarGuestCount <= (int) $calendarHome['capacity']) {
     $availabilityChecked = true;
-    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
-    $q->execute([$calendarHomeId, $requestedOut, $requestedIn]);
-    $reserved = (int) $q->fetchColumn();
-    $q = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
-    $q->execute([$calendarHomeId, $requestedOut, $requestedIn]);
-    $blocked = (int) $q->fetchColumn();
-    $stayDatesAvailable = $reserved + $blocked === 0;
+    if ($requestedIn >= $calendarGridStart && $requestedOut <= $calendarGridEnd) {
+        // 入住范围落在格子内时，复用已加载的资料。
+        // Reuse the displayed ranges when the selected stay fits within the calendar grid.
+        $stayDatesAvailable = true;
+        foreach (array_merge($calendarBookings, $calendarBlocks) as $range) {
+            // 预订的退房日不占用当晚，封锁的结束日包含当天。
+            // A booking excludes its checkout night, while a block includes its end date.
+            $endsAfterCheckIn = $range['range_kind'] === 'booking'
+                ? $range['end_date'] > $requestedIn
+                : $range['end_date'] >= $requestedIn;
+            if ($range['start_date'] < $requestedOut && $endsAfterCheckIn) {
+                $stayDatesAvailable = false;
+                break;
+            }
+        }
+    } else {
+        $calendarRangesQuery->execute([
+            $calendarHomeId, $requestedOut, $requestedIn,
+            $calendarHomeId, $requestedOut, $requestedIn,
+        ]);
+        $stayDatesAvailable = $calendarRangesQuery->fetch() === false;
+        $calendarRangesQuery->closeCursor();
+    }
     // 按每晚房价规则累加总价，再计算长住折扣。 / Add nightly rates and calculate any long-stay discount.
     if ($calendarHome) {
         $nights = (int) ((strtotime($requestedOut) - strtotime($requestedIn)) / 86400);
@@ -176,7 +210,7 @@ $monthLink = static function (string $month) use ($calendarHomeId, $calendarRetu
         $booked = false;
         $blocked = false;
         foreach ($calendarBookings as $booking)
-            if ($date >= $booking['check_in'] && $date < $booking['check_out']) {
+            if ($date >= $booking['start_date'] && $date < $booking['end_date']) {
             $booked = true;
             break;
         }foreach ($calendarBlocks as $range)

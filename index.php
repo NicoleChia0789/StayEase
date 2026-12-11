@@ -6,7 +6,13 @@ require_once __DIR__ . '/shared/bootstrap.php';
 
 // 接收表单请求并交给对应的功能处理器。
 // Send submitted forms to the matching action handler.
-$pdo = db();
+$page = $_GET['page'] ?? 'home';
+// 纯显示页面可以直接渲染；提交表单时仍连接数据库。
+// Render display-only pages without connecting; form submissions still use the database.
+$needsDatabase = $_SERVER['REQUEST_METHOD'] !== 'GET'
+    || isset($_GET['ai_photo_preview'])
+    || ! in_array($page, ['login', 'register', 'forgot-password', 'prototype', 'logout'], true);
+$pdo = $needsDatabase ? db() : null;
 // 给房源编辑页提供同源图片读取，浏览器可把旧 AVIF 转成 Gemini 可用的 JPEG。
 // Serve saved photos from this origin so the browser can convert existing AVIF files to JPEG.
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['ai_photo_preview'])) {
@@ -187,7 +193,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // 页面路由、搜索条件和目前选中的房源。
 // Set the page route, search filters and the selected homestay.
-$page = $_GET['page'] ?? 'home';
 $all = in_array($page, ['home', 'stays', 'stay'], true) ? stays() : [];
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
@@ -333,10 +338,10 @@ $staffTitle = match ($page) {
 <?php else : ?>
 <?php require __DIR__ . '/shared/layout/header.php'; ?>
 <?php endif; ?>
-<?php if (! $pdo) : ?>
+<?php if ($needsDatabase && ! $pdo) : ?>
     <div class="database-status-banner" role="status">
         <strong>Database unavailable.</strong>
-        <span>Sample homestays may be shown, but bookings, payments and account changes cannot be saved until MySQL is available.</span>
+        <span>Sample homestays may be shown. Bookings, payments and account changes require a database connection.</span>
     </div>
 <?php endif; ?>
 <?php if ($page !== 'home') :

@@ -124,17 +124,10 @@ function db(): ?PDO {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
 
-        // This update runs once per page request, not as part of schema setup.
-        // 以下只同步业务状态，不在连接时修改数据库结构。
         if ($driver === 'mysql') {
             // Keep MySQL date functions aligned with the PHP timezone.
             // 让 MySQL 日期函数跟 PHP 使用的时区一致。
             $pdo->exec('SET time_zone = ' . $pdo->quote(date('P')));
-
-        } else {
-            // Keep Postgres timestamps aligned with the app's Malaysia timezone.
-            // 让 PostgreSQL 时间戳跟随应用使用的马来西亚时区。
-            $pdo->exec('SET TIME ZONE ' . $pdo->quote(app_setting('STAYEASE_TIMEZONE', 'Asia/Kuala_Lumpur')));
         }
 
         sync_booking_statuses($pdo);
@@ -253,9 +246,10 @@ function sync_booking_statuses(PDO $pdo): void
 // Purpose: Advance booking states and close stale payment rows. Input: PDO connection. Output: none.
 function sync_postgres_booking_statuses(PDO $pdo): void
 {
-    // Send the ordered status updates together to avoid a network trip for each one.
-    // 一次送出按顺序执行的状态更新，减少与云端数据库来回通讯。
-    $pdo->exec(<<<'SQL'
+    // 先设马来西亚时区，再在同一批次更新预订状态。
+    // Set the app time zone and update booking statuses in one database round trip.
+    $timezone = $pdo->quote(app_setting('STAYEASE_TIMEZONE', 'Asia/Kuala_Lumpur'));
+    $pdo->exec('SET TIME ZONE ' . $timezone . ';' . <<<'SQL'
         INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
         SELECT b.booking_id,b.total_price,'Full','Other','Pending','Awaiting customer payment selection.'
         FROM bookings b
