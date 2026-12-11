@@ -11,19 +11,23 @@
 ?>
 <?php if ($page === 'reviews-public') : ?>
 <?php $reviewHomestayId = max(0, (int) ($_GET['homestay_id'] ?? 0));
+        $reviewRating = max(0, min(5, (int) ($_GET['rating'] ?? 0)));
+        $reviewSort = (string) ($_GET['sort'] ?? 'recent');
+        if (! in_array($reviewSort, ['recent', 'highest', 'lowest'], true)) $reviewSort = 'recent';
+        $reviewOrder = ['recent' => 'r.created_at DESC', 'highest' => 'r.rating DESC, r.created_at DESC', 'lowest' => 'r.rating ASC, r.created_at DESC'][$reviewSort];
         $reviewHomestays = $pdo ? $pdo->query("SELECT h.homestay_id,h.name FROM homestays h WHERE h.status='Active' OR EXISTS(SELECT 1 FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE b.homestay_id=h.homestay_id AND r.status='Visible') ORDER BY h.name")->fetchAll() : [];
-        $reviewQuery = $pdo ? $pdo->prepare("SELECT r.rating,r.comment,r.staff_reply,r.created_at,r.is_demo,u.full_name,h.homestay_id,h.name homestay FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.status='Visible' AND r.is_demo=FALSE AND (r.comment IS NULL OR (r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%')) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE)) AND (?=0 OR h.homestay_id=?) ORDER BY r.created_at DESC") : null;
+        $reviewQuery = $pdo ? $pdo->prepare("SELECT r.rating,r.comment,r.staff_reply,r.created_at,r.is_demo,u.full_name,h.homestay_id,h.name homestay FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id WHERE r.status='Visible' AND r.is_demo=FALSE AND (r.comment IS NULL OR (r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%')) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE)) AND (?=0 OR h.homestay_id=?) AND (?=0 OR r.rating=?) ORDER BY {$reviewOrder}") : null;
         if ($reviewQuery)
-            $reviewQuery->execute([$reviewHomestayId, $reviewHomestayId]);
+            $reviewQuery->execute([$reviewHomestayId, $reviewHomestayId, $reviewRating, $reviewRating]);
         $publicReviews = $reviewQuery ? $reviewQuery->fetchAll() : [];
-        $avgQuery = $pdo ? $pdo->prepare("SELECT COALESCE(AVG(r.rating),0) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.status='Visible' AND r.is_demo=FALSE AND (r.comment IS NULL OR (r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%')) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE)) AND (?=0 OR b.homestay_id=?)") : null;
+        $avgQuery = $pdo ? $pdo->prepare("SELECT COALESCE(AVG(r.rating),0) FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.status='Visible' AND r.is_demo=FALSE AND (r.comment IS NULL OR (r.comment NOT LIKE 'Rude comment removed by staff%' AND r.comment NOT LIKE 'Great location in the heart of George Town%')) AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%') AND (b.status='Checked-out' OR (b.status='Confirmed' AND b.check_out<=CURRENT_DATE)) AND (?=0 OR b.homestay_id=?) AND (?=0 OR r.rating=?)") : null;
         if ($avgQuery)
-            $avgQuery->execute([$reviewHomestayId, $reviewHomestayId]);
+            $avgQuery->execute([$reviewHomestayId, $reviewHomestayId, $reviewRating, $reviewRating]);
         $avg = $avgQuery ? $avgQuery->fetchColumn() : 0;
         $actualReviewCount = count(array_filter($publicReviews, static fn($review) => (int) $review['is_demo'] === 0));
-        $demoReviewCount = 0; ?><div class="screen-title"><div><span class="eyebrow">GUEST STORIES</span><h1>Homestay reviews</h1><p>Browse guest feedback for a homestay that interests you.</p></div></div><form class="review-property-filter" method="get"><input type="hidden" name="page" value="reviews-public"><label class="mock-field"><span>CHOOSE A HOMESTAY</span><select name="homestay_id" onchange="this.form.submit()"><option value="0" <?= $reviewHomestayId === 0 ? 'selected' : ''?>>All homestays</option><?php foreach ($reviewHomestays as $reviewHome) :
-            ?><option value="<?= (int) $reviewHome['homestay_id']?>" <?= (int) $reviewHome['homestay_id'] === $reviewHomestayId ? 'selected' : ''?>><?= esc($reviewHome['name'])?></option><?php endforeach;?></select></label><?php if ($reviewHomestayId) :
-                ?><a class="mock-button outline" href="?page=reviews-public">Clear filter</a><?php endif;?></form><div class="review-rating-summary"><?php if ($actualReviewCount) :
+        $demoReviewCount = 0; ?><div class="screen-title"><div><span class="eyebrow">GUEST STORIES</span><h1>Homestay reviews</h1><p>Browse guest feedback for a homestay that interests you.</p></div></div><form class="review-property-filter" method="get"><input type="hidden" name="page" value="reviews-public"><label class="mock-field"><span>CHOOSE A HOMESTAY</span><select name="homestay_id"><option value="0" <?= $reviewHomestayId === 0 ? 'selected' : ''?>>All homestays</option><?php foreach ($reviewHomestays as $reviewHome) :
+            ?><option value="<?= (int) $reviewHome['homestay_id']?>" <?= (int) $reviewHome['homestay_id'] === $reviewHomestayId ? 'selected' : ''?>><?= esc($reviewHome['name'])?></option><?php endforeach;?></select></label><label class="mock-field"><span>FILTER BY RATING</span><select name="rating"><option value="0" <?= $reviewRating === 0 ? 'selected' : ''?>>All ratings</option><?php for ($ratingOption = 5;$ratingOption >= 1;$ratingOption--) : ?><option value="<?= $ratingOption?>" <?= $reviewRating === $ratingOption ? 'selected' : ''?>><?= $ratingOption?> star<?= $ratingOption === 1 ? '' : 's'?> <?= str_repeat('★', $ratingOption)?></option><?php endfor;?></select></label><label class="mock-field"><span>SORT BY</span><select name="sort"><option value="recent" <?= $reviewSort === 'recent' ? 'selected' : ''?>>Most recent</option><option value="highest" <?= $reviewSort === 'highest' ? 'selected' : ''?>>Highest rating</option><option value="lowest" <?= $reviewSort === 'lowest' ? 'selected' : ''?>>Lowest rating</option></select></label><button class="mock-button primary" type="submit">Apply filters</button><?php if ($reviewHomestayId || $reviewRating || $reviewSort !== 'recent') :
+                ?><a class="mock-button outline" href="?page=reviews-public">Clear filters</a><?php endif;?></form><div class="review-rating-summary"><?php if ($actualReviewCount) :
                     ?><b><?= number_format((float) $avg, 1)?></b><span><?= str_repeat('★', (int) round((float) $avg)) . str_repeat('☆', 5 - (int) round((float) $avg))?></span><?php else :
                         ?><b>—</b><span class="review-no-rating">No guest reviews yet</span><?php endif;?><small><?= $actualReviewCount?> guest-submitted reviews</small></div><section class="mock-panel"><?php foreach ($publicReviews as $r) :
                             ?><article class="review-item"><div class="review-stars"><?= str_repeat('★', (int) $r['rating']) . str_repeat('☆', 5 - (int) $r['rating'])?></div><div class="review-item-meta"><b><?= esc($r['full_name'])?> · <?= esc($r['homestay'])?></b><small><?= esc(date('j M Y', strtotime($r['created_at'])))?></small></div><?php if (trim((string) $r['comment']) !== '') : ?><p><?= nl2br(esc($r['comment']))?></p><?php endif;?><?php if ($r['staff_reply']) :
@@ -49,14 +53,18 @@
 <?php if ($page === 'reviews-admin') : ?>
 <?php
     $reviewHomeFilter = max(0, (int) ($_GET['homestay_id'] ?? 0));
+    $reviewRatingFilter = max(0, min(5, (int) ($_GET['rating'] ?? 0)));
+    $staffReviewSort = (string) ($_GET['sort'] ?? 'recent');
+    if (! in_array($staffReviewSort, ['recent', 'highest', 'lowest'], true)) $staffReviewSort = 'recent';
+    $staffReviewOrder = ['recent' => 'r.created_at DESC', 'highest' => 'r.rating DESC, r.created_at DESC', 'lowest' => 'r.rating ASC, r.created_at DESC'][$staffReviewSort];
     $reviews = [];
     if ($pdo) {
         $reviewSql = "SELECT r.*,b.booking_id,u.full_name customer,h.name homestay
             FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id
             WHERE r.is_demo=FALSE AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')
-            AND (?=0 OR b.homestay_id=?) ORDER BY r.created_at DESC";
+            AND (?=0 OR b.homestay_id=?) AND (?=0 OR r.rating=?) ORDER BY {$staffReviewOrder}";
         $reviewQuery = $pdo->prepare($reviewSql);
-        $reviewQuery->execute([$reviewHomeFilter, $reviewHomeFilter]);
+        $reviewQuery->execute([$reviewHomeFilter, $reviewHomeFilter, $reviewRatingFilter, $reviewRatingFilter]);
         $reviews = $reviewQuery->fetchAll();
     }
 ?>
@@ -69,8 +77,19 @@
             <option value="<?= (int) $homeOption['homestay_id']?>" <?= (int) $homeOption['homestay_id'] === $reviewHomeFilter ? 'selected' : ''?>><?= esc($homeOption['name'])?></option>
         <?php endforeach;?>
     </select></label>
+    <label class="mock-field"><span>FILTER BY RATING</span><select name="rating">
+        <option value="0" <?= $reviewRatingFilter === 0 ? 'selected' : ''?>>All ratings</option>
+        <?php for ($ratingOption = 5;$ratingOption >= 1;$ratingOption--) : ?>
+            <option value="<?= $ratingOption?>" <?= $reviewRatingFilter === $ratingOption ? 'selected' : ''?>><?= $ratingOption?> star<?= $ratingOption === 1 ? '' : 's'?></option>
+        <?php endfor;?>
+    </select></label>
+    <label class="mock-field"><span>SORT BY</span><select name="sort">
+        <option value="recent" <?= $staffReviewSort === 'recent' ? 'selected' : ''?>>Most recent</option>
+        <option value="highest" <?= $staffReviewSort === 'highest' ? 'selected' : ''?>>Highest rating</option>
+        <option value="lowest" <?= $staffReviewSort === 'lowest' ? 'selected' : ''?>>Lowest rating</option>
+    </select></label>
     <button class="mock-button outline" type="submit">Apply filter</button>
-    <?php if ($reviewHomeFilter > 0) : ?><a class="mock-button outline" href="?page=reviews-admin">Clear</a><?php endif;?>
+    <?php if ($reviewHomeFilter > 0 || $reviewRatingFilter > 0 || $staffReviewSort !== 'recent') : ?><a class="mock-button outline" href="?page=reviews-admin">Clear</a><?php endif;?>
 </form>
 <details class="review-policy-note"><summary><span><b>Review hiding policy</b><small>When a review may be hidden</small></span><span class="review-policy-toggle">View policy</span></summary><div class="review-policy-content"><p>Keep reviews visible when they describe a real stay, including low ratings and fair criticism. Hide a review only when it breaks one of these rules:</p><ul><li>Threats, harassment, hate speech, discrimination, or explicit content.</li><li>Spam, advertising, repeated messages, or content unrelated to the homestay.</li><li>Personal or sensitive information that should not be public.</li><li>Content that is clearly abusive, unsafe, or intended to mislead.</li></ul><p>Before hiding a review, enter the specific policy reason in the review form. The reason is saved for staff reference. Use <b>Show review</b> to restore a hidden review if the decision changes.</p></div></details>
 <?php foreach ($reviews as $r) :

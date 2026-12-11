@@ -167,3 +167,133 @@
 /* Keep review actions together with draft saving on the left. */
 .booking-continue-form .wizard-footer { justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .booking-continue-form .wizard-footer button { flex: 0 1 auto; }
+
+/* 360px phone layout fixes for shared customer and staff screens. */
+@media (max-width: 640px) {
+    .stay-search-page { width: min(calc(100% - 20px), var(--content-width)); padding: 26px 10px 56px; box-sizing: border-box; }
+    .home-reviews-section { padding: 40px 14px; }
+    .home-reviews-section .section-top { flex-direction: column; align-items: stretch; gap: 10px; }
+    .home-reviews-section .section-top > *,
+    .home-review-grid, .home-review-card { width: 100%; min-width: 0; max-width: 100%; }
+    .home-review-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .home-review-card { padding: 16px; }
+    .home-review-card blockquote { font-size: 18px; overflow-wrap: anywhere; }
+    .home-review-attribution, .home-review-card p { overflow-wrap: anywhere; }
+
+    .homestay-filter-grid { width: 100%; grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
+    .filter-control, .filter-control select, .filter-control input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .filter-control select, .filter-control input { padding-inline: 10px; font-size: 14px; }
+    .filter-panel-heading { align-items: flex-start; gap: 8px; }
+    .filter-panel-heading > div, .filter-panel-heading p { min-width: 0; overflow-wrap: anywhere; }
+    .facility-options { align-items: stretch; gap: 8px; }
+    .facility-chip { max-width: 100%; }
+    .facility-chip span { max-width: 100%; padding: 9px 11px; overflow-wrap: anywhere; }
+    .search-panel-footer { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+    .search-panel-footer p { min-width: 0; overflow-wrap: anywhere; }
+    .search-panel-footer .button { width: 100%; white-space: normal; }
+    .stay-results-section { min-width: 0; }
+    .stay-results-section .section-top { flex-direction: column; align-items: stretch; gap: 12px; }
+    .stay-results-tools { width: 100%; min-width: 0; align-items: stretch; }
+    .stay-sort-form { width: 100%; min-width: 0; margin: 0; }
+    .stay-sort-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+    .stay-sort-form select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+
+    .detail-page .detail-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; width: 100%; max-width: 100%; margin: 22px 0; }
+    .detail-copy, .detail-booking-card { width: 100%; min-width: 0; max-width: 100%; }
+    .detail-booking-card { position: static; inset: auto; z-index: auto; }
+    .detail-copy h2, .detail-copy p, .detail-copy li { overflow-wrap: anywhere; }
+
+    .metric-row { grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; }
+    .metric-row > div { min-width: 0; width: 100%; box-sizing: border-box; }
+
+    .homestay-manager-list { width: 100%; min-width: 0; overflow: visible; }
+    .homestay-manager-card { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; box-sizing: border-box; }
+    .homestay-manager-card > * { min-width: 0; max-width: 100%; }
+    .manager-card-photo { height: 180px; }
+    .manager-card-name h2, .manager-card-name p { overflow-wrap: anywhere; }
+    .manager-card-price { min-width: 0; }
+    .manager-status { justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+    .manager-card-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+    .manager-card-actions > *, .manager-card-actions .mock-button { width: 100%; min-width: 0; max-width: 100%; white-space: normal; box-sizing: border-box; }
+
+    .ai-generator-box { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; box-sizing: border-box; }
+    .ai-generator-box > div, .ai-generator-title, .ai-generator-box > div > p { display: block; width: 100%; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: normal; }
+    .ai-tone-field { grid-column: 1; grid-row: auto; width: 100%; min-width: 0; max-width: 100%; }
+    .ai-tone-field select { width: 100%; min-width: 0; max-width: 100%; }
+    .ai-generator-status { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ai-generator-box .ai-generate-button { width: 100%; min-width: 0; max-width: 100%; white-space: normal; }
+
+    .calendar-scroll { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+    .calendar-scroll > .calendar-grid { width: 560px; min-width: 560px; }
+    .calendar-day { min-width: 0; padding: 7px 5px; overflow-wrap: anywhere; }
+    .calendar-legend { gap: 10px; }
+
+    .refund-request-summary { flex-wrap: wrap; }
+    .refund-request-summary > div, .refund-request-facts > div { min-width: 0; overflow-wrap: anywhere; }
+    .refund-request-facts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .refund-request-actions { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 12px; }
+    .refund-request-actions .mock-field, .refund-request-actions input, .refund-request-actions textarea { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .refund-request-actions .panel-actions { justify-content: flex-start; }
+    .refund-request-actions .panel-actions > * { flex: 1 1 100%; min-width: 0; white-space: normal; }
+
+    .payment-detail-sheet { width: 100%; min-width: 0; max-width: 100%; margin-inline: 0; box-sizing: border-box; }
+    .payment-detail-sheet .receipt-header { flex-wrap: wrap; gap: 12px; padding: 16px; }
+    .payment-detail-sheet .receipt-brand { min-width: 0; }
+    .payment-detail-sheet .receipt-status { min-width: 0; justify-items: start; }
+    .payment-detail-sheet .receipt-intro { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px; }
+    .payment-detail-sheet .receipt-intro > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+    .payment-detail-sheet .receipt-paid-amount { justify-items: start; }
+    .payment-detail-sheet .receipt-reference-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+    .payment-detail-sheet .receipt-stay-card { margin: 14px 12px 0; padding: 14px; }
+    .payment-detail-sheet .receipt-stay-heading { flex-direction: column; gap: 10px; }
+    .payment-detail-sheet .receipt-stay-heading > div { min-width: 0; overflow-wrap: anywhere; }
+    .payment-detail-sheet .receipt-booking-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .payment-detail-sheet .receipt-stay-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .payment-detail-sheet .receipt-date-arrow { display: none; }
+    .payment-detail-sheet .receipt-breakdown { margin: 18px 16px 0; min-width: 0; }
+    .payment-detail-sheet .receipt-line { align-items: flex-start; flex-wrap: wrap; gap: 6px 12px; }
+    .payment-detail-sheet .receipt-line span, .payment-detail-sheet .receipt-line b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+    .payment-detail-sheet .receipt-line b { margin-left: auto; }
+    .payment-detail-sheet .receipt-line.receipt-paid-total { padding: 12px; }
+    .payment-detail-sheet .payment-detail-note { margin: 14px 12px 0; padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+    .payment-detail-sheet .payment-detail-note > p { overflow-wrap: anywhere; }
+    .payment-detail-sheet .receipt-actions { flex-direction: column; align-items: stretch; gap: 8px; padding: 16px 12px 20px; }
+    .payment-detail-sheet .receipt-actions .mock-button { width: 100%; min-width: 0; max-width: 100%; white-space: normal; }
+
+    .toast { top: 84px; left: 10px; right: 10px; width: auto; max-width: none; transform: none; box-sizing: border-box; line-height: 1.45; overflow-wrap: anywhere; }
+    .availability-note, .availability-result, .invoice-availability-note,
+    .field-error, [role="alert"], [role="status"] { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: normal; box-sizing: border-box; }
+}
+
+@media (max-width: 380px) {
+    .home-reviews-section { padding-inline: 12px; }
+    .home-review-card { padding: 14px; }
+    .metric-row { grid-template-columns: minmax(0, 1fr); }
+    .payment-detail-sheet .receipt-paid-amount strong { font-size: 26px; }
+}
+
+@media (max-width: 640px) {
+    .module-page .draft-card,
+    .module-page .booking-card { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr) !important; gap: 12px; box-sizing: border-box; }
+    .module-page .draft-card > * { min-width: 0; max-width: 100%; }
+    .module-page .draft-card > img { width: 100%; height: 190px; object-fit: cover; }
+    .module-page .draft-info { width: 100%; min-width: 0; }
+    .module-page .draft-info h2, .module-page .draft-info p,
+    .module-page .draft-info .status-chip { max-width: 100%; overflow-wrap: anywhere; }
+    .module-page .draft-info .status-chip { white-space: normal; line-height: 1.4; }
+    .module-page .draft-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; min-width: 0; }
+    .module-page .draft-meta > * { min-width: 0; overflow-wrap: anywhere; }
+    .module-page .draft-meta strong { grid-column: 1 / -1; }
+    .module-page .draft-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; gap: 8px; }
+    .module-page .draft-actions > *, .module-page .draft-actions a,
+    .module-page .draft-actions button { width: 100%; min-width: 0; max-width: 100%; white-space: normal; box-sizing: border-box; }
+    .module-page .booking-card .draft-actions > a,
+    .module-page .booking-card .draft-actions form .text-link { height: auto; min-height: 46px; overflow-wrap: anywhere; }
+
+    .review-property-filter { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 100%; gap: 10px; margin: 0 0 18px; }
+    .review-property-filter .mock-field,
+    .review-property-filter select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .review-property-filter .mock-button { width: 100%; min-width: 0; white-space: normal; }
+    .staff-review-filter .mock-field,
+    .staff-review-filter select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+}
