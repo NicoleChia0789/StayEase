@@ -292,7 +292,7 @@ $bookingDetailImage = 'assets/homestay-placeholder.svg';
 if ($liveBooking) {
     // 计算顾客实际看到的订单状态。 / Determine the booking status shown to the customer.
     $bookingDisplayStatus = $liveBooking['status'];
-    if ($bookingDisplayStatus === 'Cancelled' && (int) ($liveBooking['void_payment_count'] ?? 0) > 0 && (int) ($liveBooking['completed_payment_count'] ?? 0) === 0)
+    if (current_user()['role'] === 'User' && $bookingDisplayStatus === 'Cancelled' && (int) ($liveBooking['void_payment_count'] ?? 0) > 0 && (int) ($liveBooking['completed_payment_count'] ?? 0) === 0)
         $bookingDisplayStatus = 'Void';
     elseif ($bookingDisplayStatus === 'Confirmed' && $liveBooking['check_out'] <= date('Y-m-d') && (float) $liveBooking['paid_total'] >= (float) $liveBooking['total_price'])
         $bookingDisplayStatus = 'Completed';
@@ -329,20 +329,24 @@ if ($liveBooking) {
                                                                                             ?> · <?= money_precise($liveBooking['refund_request']['requested_amount'])?><?php endif;?></p><?php if (! empty($liveBooking['refund_request']['decision_reason'])) :
                                                                                                 ?><p><?= esc($liveBooking['refund_request']['decision_reason'])?></p><?php endif;?><?php endif;?><?php if (current_user()['role'] === 'Staff') :
                                                                                                     ?>
-    <form class="customer-form" method="post">
-        <input type="hidden" name="action" value="change_booking_status">
-        <input type="hidden" name="booking_id" value="<?= (int) $liveBooking['booking_id']?>">
-        <label class="mock-field">
-            <span>UPDATE STATUS</span>
-            <select name="status" aria-describedby="booking-status-date-help">
-                <?php foreach (['Pending', 'Confirmed', 'Checked-in', 'Checked-out'] as $statusOption) : ?>
-                    <option <?= $liveBooking['status'] === $statusOption ? 'selected' : ''?>><?= esc($statusOption)?></option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-        <p id="booking-status-date-help" class="booking-payment-note">Staff can check in on <?= esc(date('j M Y', strtotime($liveBooking['check_in'])))?> and check out on <?= esc(date('j M Y', strtotime($liveBooking['check_out'])))?>. You can update the status before the scheduled time on each date.</p>
-        <button class="mock-button primary" type="submit">Save status</button>
-    </form>
+    <?php if ($liveBooking['status'] === 'Cancelled') : ?>
+        <p class="booking-payment-note">This booking has already been cancelled. Its status cannot be changed.</p>
+    <?php else : ?>
+        <form class="customer-form" method="post">
+            <input type="hidden" name="action" value="change_booking_status">
+            <input type="hidden" name="booking_id" value="<?= (int) $liveBooking['booking_id']?>">
+            <label class="mock-field">
+                <span>UPDATE STATUS</span>
+                <select name="status" aria-describedby="booking-status-date-help">
+                    <?php foreach (['Pending', 'Confirmed', 'Checked-in', 'Checked-out'] as $statusOption) : ?>
+                        <option <?= $liveBooking['status'] === $statusOption ? 'selected' : ''?>><?= esc($statusOption)?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <p id="booking-status-date-help" class="booking-payment-note">Staff can check in on <?= esc(date('j M Y', strtotime($liveBooking['check_in'])))?> and check out on <?= esc(date('j M Y', strtotime($liveBooking['check_out'])))?>. You can update the status before the scheduled time on each date.</p>
+            <button class="mock-button primary" type="submit">Save status</button>
+        </form>
+    <?php endif; ?>
     <?php if (in_array($liveBooking['status'], ['Pending', 'Confirmed'], true) && $liveBooking['check_in'] > date('Y-m-d')) :
                                                                                                             ?><form method="post" class="staff-cancel-booking-form" onsubmit="return confirm('Cancel this upcoming booking? Any recorded payment will need a separate refund review.')"><input type="hidden" name="action" value="staff_cancel_booking"><input type="hidden" name="booking_id" value="<?= (int) $liveBooking['booking_id']?>"><input type="hidden" name="cancel_reason" value="Cancelled by staff"><button class="mock-button danger" type="submit">Cancel booking</button></form><?php endif;?><?php elseif (in_array($liveBooking['status'], ['Pending', 'Confirmed'], true) && $liveBooking['check_in'] > date('Y-m-d')) :
                                                                                                                 ?><form method="post" class="cancel-booking-form"><input type="hidden" name="action" value="cancel_booking"><input type="hidden" name="booking_id" value="<?= (int) $liveBooking['booking_id']?>"><button type="button" class="mock-button danger" data-cancel-dialog-open>Cancel booking</button><dialog class="cancel-booking-dialog" data-cancel-booking-dialog aria-label="Confirm booking cancellation"><h2>Cancel this booking?</h2><p><?= (int) $liveBooking['completed_payment_count'] > 0 ? 'Your booking will be cancelled immediately. The system calculates any refund from the cancellation policy, and staff must approve it before the refund is marked complete.' : 'This booking is unpaid. Cancel it now? No refund request is needed.'?></p><label class="mock-field"><span>REASON FOR CANCELLATION</span><select name="cancel_reason_option" data-cancel-reason required><option value="">Select a reason</option><?php foreach (cancellation_reason_options() as $reasonOption) :

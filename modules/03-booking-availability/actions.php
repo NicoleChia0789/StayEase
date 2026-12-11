@@ -175,6 +175,11 @@ if ($action === 'change_booking_status') {
         flash('Booking not found.', 'error');
         go($detailUrl);
     }
+    if ($booking['status'] === 'Cancelled') {
+        $pdo->rollBack();
+        flash('This booking has already been cancelled. Its status cannot be changed.', 'error');
+        go($detailUrl);
+    }
 
     // 同一天可以提早操作。待付款及确认只用于尚未到入住时间的订单。
     // Allow early check-in or check-out on the scheduled day in the StayEase time zone.

@@ -341,6 +341,16 @@ document.addEventListener("DOMContentLoaded", () => {
             button.closest("dialog")?.close();
         }),
     );
+    document.querySelectorAll(".cancel-booking-form").forEach((form) => {
+        form.addEventListener("submit", (event) => {
+            if (
+                !event.defaultPrevented &&
+                !window.confirm("Are you sure you want to cancel this booking? This cannot be undone.")
+            ) {
+                event.preventDefault();
+            }
+        });
+    });
 
     document.querySelectorAll("[data-payment-method]").forEach((input) =>
         input.addEventListener("change", () => {
