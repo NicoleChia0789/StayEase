@@ -202,10 +202,10 @@ if ($action === 'reject_payment') {
 if ($action === 'cancel_payment') {
     $paymentId = (int) ($_POST['payment_id'] ?? 0);
     if (db_driver($pdo) === 'pgsql') {
-        $q = $pdo->prepare("UPDATE payments p SET status='Void' FROM bookings b WHERE b.booking_id=p.booking_id AND p.payment_id=? AND p.status='Pending' AND b.status='Pending' AND b.user_id=? AND (SELECT COALESCE(SUM(paid.amount-paid.refund_amount),0) FROM payments paid WHERE paid.booking_id=b.booking_id AND paid.status IN ('Paid','Partially Refunded'))<b.total_price");
+        $q = $pdo->prepare("UPDATE payments p SET status='Void',remarks='Pending payment attempt cancelled by customer before payment.' FROM bookings b WHERE b.booking_id=p.booking_id AND p.payment_id=? AND p.status='Pending' AND b.status='Pending' AND b.user_id=? AND (SELECT COALESCE(SUM(paid.amount-paid.refund_amount),0) FROM payments paid WHERE paid.booking_id=b.booking_id AND paid.status IN ('Paid','Partially Refunded'))<b.total_price");
     } else {
-        $q = $pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE p.payment_id=? AND p.status='Pending' AND b.status='Pending' AND b.user_id=? AND (SELECT COALESCE(SUM(paid.amount-paid.refund_amount),0) FROM payments paid WHERE paid.booking_id=b.booking_id AND paid.status IN ('Paid','Partially Refunded'))<b.total_price");
+        $q = $pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void',p.remarks='Pending payment attempt cancelled by customer before payment.' WHERE p.payment_id=? AND p.status='Pending' AND b.status='Pending' AND b.user_id=? AND (SELECT COALESCE(SUM(paid.amount-paid.refund_amount),0) FROM payments paid WHERE paid.booking_id=b.booking_id AND paid.status IN ('Paid','Partially Refunded'))<b.total_price");
     }
     $q->execute([$paymentId, current_user()['user_id']]);
-    flash($q->rowCount() ? 'Pending payment cancelled.' : 'This pending payment can no longer be cancelled.', $q->rowCount() ? 'success' : 'error');
+    flash($q->rowCount() ? 'Pending payment voided.' : 'This pending payment can no longer be voided.', $q->rowCount() ? 'success' : 'error');
     go('?page=payments-customer');}

@@ -427,4 +427,4 @@ $staffTitle = match ($page) {
                             } else {
                                 require __DIR__ . '/screens.php';} else :
                                     ?><main class="page-shell"><div class="empty-state"><h2>This page is taking a little break.</h2><a href="?">Return home</a></div><?php endif; ?>
-<?php require __DIR__ . '/shared/layout/footer.php'; ?><script src="assets/app.js?v=20261211-cancel-confirmation"></script></body></html>
+<?php require __DIR__ . '/shared/layout/footer.php'; ?><script src="assets/app.js?v=20261211-scroll-preserve"></script></body></html>

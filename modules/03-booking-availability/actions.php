@@ -237,7 +237,7 @@ if ($action === 'staff_cancel_booking') {
     $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
     $homeQuery->execute([$id]);
     [$paidTotal, $refundAmount, $refundStatus] = $calculateCancellationRefund($booking, $payments, $homeQuery->fetchColumn() ?: null);
-    $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$id]);
+    $pdo->prepare("UPDATE payments SET status='Void',remarks='Pending payment voided because staff cancelled the booking.' WHERE booking_id=? AND status='Pending'")->execute([$id]);
     $q = $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status=CASE WHEN cancel_request_status='Pending' THEN 'Approved' ELSE 'None' END,cancel_reason=?,cancel_decision_reason=?,cancel_decided_at=CURRENT_TIMESTAMP,cancelled_at=CURRENT_TIMESTAMP WHERE booking_id=?");
     $q->execute([$reason, $reason, $id]);
     if ($paidTotal > 0) {
@@ -314,14 +314,14 @@ if ($action === 'cancel_booking') {
     $homeQuery = $pdo->prepare('SELECT check_in_time FROM homestays WHERE homestay_id=(SELECT homestay_id FROM bookings WHERE booking_id=?)');
     $homeQuery->execute([$id]);
     [$paidTotal, $refundAmount, $refundStatus] = $calculateCancellationRefund($booking, $payments, $homeQuery->fetchColumn() ?: null);
-    $pdo->prepare("UPDATE payments SET status='Void' WHERE booking_id=? AND status='Pending'")->execute([$id]);
+    $pdo->prepare("UPDATE payments SET status='Void',remarks='Pending payment voided because customer cancelled the booking.' WHERE booking_id=? AND status='Pending'")->execute([$id]);
     $q = $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_request_status='None',cancel_requested_at=NULL,cancel_reason=?,cancel_decision_reason=NULL,cancel_decided_at=NULL,cancelled_at=NOW() WHERE booking_id=? AND user_id=?");
     $q->execute([$reason, $id, current_user()['user_id']]);
     if ($paidTotal > 0) {
         $q = $pdo->prepare('INSERT INTO booking_refund_requests(booking_id,cancellation_reason,requested_amount,status) VALUES(?,?,?,?)');
         $q->execute([$id, $reason, $refundAmount, $refundStatus]);}
     $pdo->commit();
-    flash($paidTotal <= 0 ? 'Your unpaid booking has been cancelled. No refund is due.' : ($refundAmount > 0 ? 'Your booking is cancelled. A refund request for RM ' . number_format($refundAmount, 2) . ' is waiting for staff approval.' : 'Your booking is cancelled. The cancellation policy gives no refund for this booking.'));
+    flash($paidTotal <= 0 ? 'Your unpaid booking was cancelled, and its pending payment was voided. No refund is due.' : ($refundAmount > 0 ? 'Your booking is cancelled. A refund request for RM ' . number_format($refundAmount, 2) . ' is waiting for staff approval.' : 'Your booking is cancelled. The cancellation policy gives no refund for this booking.'));
     go('?page=my-booking&id=' . $id);
 }
 

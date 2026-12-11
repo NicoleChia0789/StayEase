@@ -1,5 +1,50 @@
 // 小型网页互动，例如菜单、日历和提示。 / Small browser interactions such as menus and notices.
 document.addEventListener("DOMContentLoaded", () => {
+    // Keep the viewport at the action's location when a POST redirects back to the same page.
+    // Explicit hash links and redirects to another page keep their normal navigation behavior.
+    const scrollRestoreKey = "stayease-post-scroll";
+    const pageKey = (url) => url.searchParams.get("page") || "home";
+    let pendingScrollRestore = null;
+    try {
+        pendingScrollRestore = JSON.parse(
+            window.sessionStorage.getItem(scrollRestoreKey) || "null",
+        );
+        window.sessionStorage.removeItem(scrollRestoreKey);
+    } catch (error) {
+        pendingScrollRestore = null;
+    }
+    if (
+        pendingScrollRestore &&
+        !window.location.hash &&
+        pendingScrollRestore.path === window.location.pathname &&
+        pendingScrollRestore.page === pageKey(new URL(window.location.href)) &&
+        Date.now() - pendingScrollRestore.savedAt < 30000
+    ) {
+        window.requestAnimationFrame(() =>
+            window.requestAnimationFrame(() =>
+                window.scrollTo(pendingScrollRestore.x, pendingScrollRestore.y),
+            ),
+        );
+    }
+    document.querySelectorAll('form[method="post"]').forEach((form) => {
+        form.addEventListener("submit", () => {
+            try {
+                const currentUrl = new URL(window.location.href);
+                window.sessionStorage.setItem(
+                    scrollRestoreKey,
+                    JSON.stringify({
+                        path: currentUrl.pathname,
+                        page: pageKey(currentUrl),
+                        x: window.scrollX,
+                        y: window.scrollY,
+                        savedAt: Date.now(),
+                    }),
+                );
+            } catch (error) {
+                // Scroll preservation is an enhancement; it should not interrupt a form submission.
+            }
+        });
+    });
     /* 功能目录 / Feature map:
      * - 密码显示、表单验证和停用确认 / Password visibility, validation and status confirmation
      * - 导航、返回、取消预订与退款理由 / Navigation, back links, booking cancellation and refund reasons
