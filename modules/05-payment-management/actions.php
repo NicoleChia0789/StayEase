@@ -9,6 +9,13 @@
  * Included within handle_module_action() to preserve its scope.
  */
 
+// 日期已被占用，将未确认订单及其待付款尝试关闭。
+// Close a pending booking and its unpaid attempts when its dates become unavailable.
+$voidUnavailableBooking = static function (int $bookingId) use ($pdo): void {
+    $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_reason='Dates became unavailable before payment was completed',cancelled_at=NOW() WHERE booking_id=? AND status='Pending'")->execute([$bookingId]);
+    $pdo->prepare("UPDATE payments SET status='Void',remarks='Dates became unavailable before payment was completed.' WHERE booking_id=? AND status='Pending'")->execute([$bookingId]);
+};
+
 if ($action === 'record_offline_payment') {
     $id = (int) ($_POST['booking_id'] ?? 0);
     $method = (string) ($_POST['payment_method'] ?? '');
@@ -17,7 +24,7 @@ if ($action === 'record_offline_payment') {
         flash('Choose a supported payment method.', 'error');
         go('?page=booking-detail&id=' . $id);}
     $pdo->beginTransaction();
-    $q = $pdo->prepare('SELECT status,total_price,check_in FROM bookings WHERE booking_id=? FOR UPDATE');
+    $q = $pdo->prepare('SELECT status,total_price,homestay_id,check_in,check_out FROM bookings WHERE booking_id=? FOR UPDATE');
     $q->execute([$id]);
     $booking = $q->fetch();
     if (! $booking || $booking['status'] !== 'Pending') {
@@ -32,6 +39,12 @@ if ($action === 'record_offline_payment') {
         $pdo->rollBack();
         flash('This booking is already fully paid.', 'error');
         go('?page=booking-detail&id=' . $id);}
+    if (booking_dates_unavailable($pdo, (int) $booking['homestay_id'], $booking['check_in'], $booking['check_out'], $id)) {
+        $voidUnavailableBooking($id);
+        $pdo->commit();
+        flash('These dates are no longer available. The booking was cancelled and no offline payment was recorded.', 'error');
+        go('?page=booking-detail&id=' . $id);
+    }
     $reference = 'STAFF-' . date('Ymd') . '-' . $id . '-' . strtoupper(bin2hex(random_bytes(3)));
     $type = $paid > 0 ? 'Balance' : 'Full';
     $remarks = 'Offline payment checked and recorded by staff.';
@@ -156,17 +169,10 @@ if ($action === 'submit_payment') {
         $pdo->rollBack();
         flash('This booking is already fully paid. No further payment is due.', 'success');
         go(current_user()['role'] === 'Staff' ? '?page=booking-detail&id=' . $booking : '?page=my-booking&id=' . $booking);}
-    // 未付款的网上订单不占用日期；付款前再确认没有其他有效订单冲突。
-    // Online pending bookings do not hold dates; recheck conflicts before recording payment.
-    $homestayLock = $pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');
-    $homestayLock->execute([(int) $row['homestay_id']]);
-    $conflict = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND booking_id<>? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ? FOR UPDATE");
-    $conflict->execute([(int) $row['homestay_id'], $booking, $row['check_out'], $row['check_in']]);
-    $blocked = $pdo->prepare("SELECT block_id FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ? FOR UPDATE");
-    $blocked->execute([(int) $row['homestay_id'], $row['check_out'], $row['check_in']]);
-    if ($conflict->fetch() || $blocked->fetch()) {
-        $pdo->prepare("UPDATE bookings SET status='Cancelled',cancel_reason='Dates became unavailable before payment was completed',cancelled_at=NOW() WHERE booking_id=? AND status='Pending'")->execute([$booking]);
-        $pdo->prepare("UPDATE payments SET status='Void',remarks='Dates became unavailable before payment was completed.' WHERE booking_id=? AND status='Pending'")->execute([$booking]);
+    // Pending 不占日期；付款前重新核对可订状态。
+    // Pending bookings do not hold dates; check availability again before recording payment.
+    if (booking_dates_unavailable($pdo, (int) $row['homestay_id'], $row['check_in'], $row['check_out'], $booking)) {
+        $voidUnavailableBooking($booking);
         $pdo->commit();
         flash('These dates became unavailable before payment was completed. This booking was cancelled; choose new dates.', 'error');
         go(current_user()['role'] === 'Staff' ? '?page=booking-detail&id=' . $booking : '?page=my-booking&id=' . $booking);

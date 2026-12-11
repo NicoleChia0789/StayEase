@@ -54,7 +54,7 @@ if ($action === 'create_booking') {
         flash('Choose an active homestay, valid future dates and a guest count within capacity.', 'error');
         go('?page=booking-flow&step=dates');}
     $nights = (int) ((strtotime($out) - strtotime($in)) / 86400);
-    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ?");
+    $q = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE homestay_id=? AND status IN ('Confirmed','Checked-in') AND check_in < ? AND check_out > ?");
     $q->execute([$home, $out, $in]);
     $q2 = $pdo->prepare("SELECT COUNT(*) FROM blocked_dates WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?");
     $q2->execute([$home, $out, $in]);
@@ -123,7 +123,7 @@ if ($action === 'create_booking') {
     }
     $lock = $pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');
     $lock->execute([$home]);
-    $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in < ? AND check_out > ? FOR UPDATE");
+    $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Confirmed','Checked-in') AND check_in < ? AND check_out > ? FOR UPDATE");
     $q->execute([$home, $out, $in]);
     if ($q->fetch()) {
         $pdo->rollBack();
@@ -150,7 +150,7 @@ if ($action === 'create_booking') {
     if (! empty($_POST['draft_id'])) {
         $q = $pdo->prepare('DELETE FROM booking_drafts WHERE draft_id=? AND user_id=?');
         $q->execute([(int) $_POST['draft_id'], $userId]);}
-    flash('Booking created. Complete the payment request below.');
+    flash('Booking created. These dates remain available until payment is recorded.');
     go(current_user()['role'] === 'Staff' ? '?page=booking-detail&id=' . $bookingId : '?page=payments-customer&booking_id=' . $bookingId . '#payment-booking-' . $bookingId);
 }
 
@@ -160,17 +160,56 @@ if ($action === 'change_booking_status') {
     if (! in_array($status, ['Pending', 'Confirmed', 'Checked-in', 'Checked-out'], true)) {
         flash('Choose a valid booking status.', 'error');
         go('?page=booking-history');
-    }if (in_array($status, ['Confirmed', 'Checked-in', 'Checked-out'], true)) {
-        $q = $pdo->prepare("SELECT b.total_price,COALESCE((SELECT SUM(p.amount-p.refund_amount) FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')),0) paid FROM bookings b WHERE b.booking_id=?");
-        $q->execute([$id]);
-        $check = $q->fetch();
-        if (! $check || (float) $check['paid'] + 0.001 < (float) $check['total_price']) {
-            flash('Record and verify the full customer payment before confirming or checking in this booking.', 'error');
-            go('?page=booking-detail&id=' . $id);
-        }}$q = $pdo->prepare('UPDATE bookings SET status=?,cancelled_at=NULL WHERE booking_id=?');
+    }
+    $detailUrl = '?page=booking-detail&id=' . $id;
+    $pdo->beginTransaction();
+    $q = $pdo->prepare("SELECT b.status, b.homestay_id, b.check_in, b.check_out, b.total_price,
+        (SELECT h.check_in_time FROM homestays h WHERE h.homestay_id=b.homestay_id) AS check_in_time,
+        COALESCE((SELECT SUM(p.amount-p.refund_amount) FROM payments p
+            WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded')),0) AS paid
+        FROM bookings b WHERE b.booking_id=? FOR UPDATE");
+    $q->execute([$id]);
+    $booking = $q->fetch();
+    if (! $booking) {
+        $pdo->rollBack();
+        flash('Booking not found.', 'error');
+        go($detailUrl);
+    }
+
+    // 同一天可以提早操作。待付款及确认只用于尚未到入住时间的订单。
+    // Allow early check-in or check-out on the scheduled day in the StayEase time zone.
+    $now = time();
+    $today = date('Y-m-d', $now);
+    $scheduledCheckIn = strtotime($booking['check_in'] . ' ' . $booking['check_in_time']);
+    $error = null;
+    if ($status === 'Checked-in' && $booking['check_in'] !== $today) {
+        $error = 'Staff can only check in this booking on ' . date('j M Y', strtotime($booking['check_in'])) . '.';
+    } elseif ($status === 'Checked-out' && $booking['check_out'] !== $today) {
+        $error = 'Staff can only check out this booking on ' . date('j M Y', strtotime($booking['check_out'])) . '.';
+    } elseif (in_array($status, ['Pending', 'Confirmed'], true) && $scheduledCheckIn <= $now) {
+        $error = 'The scheduled check-in time has already been reached. This booking cannot be set to ' . $status . '.';
+    } elseif ($status !== 'Pending' && (float) $booking['paid'] + 0.001 < (float) $booking['total_price']) {
+        $error = 'Record and verify the full customer payment before changing the booking to ' . $status . '.';
+    } elseif ($status === 'Checked-in' && ! in_array($booking['status'], ['Confirmed', 'Checked-in'], true)) {
+        $error = 'Confirm this booking before checking in the customer.';
+    } elseif ($status === 'Checked-out' && ! in_array($booking['status'], ['Checked-in', 'Checked-out'], true)) {
+        $error = 'Check in the customer before checking out this booking.';
+    } elseif ($status === 'Confirmed' && ! in_array($booking['status'], ['Confirmed', 'Checked-in'], true)
+        && booking_dates_unavailable($pdo, (int) $booking['homestay_id'], $booking['check_in'], $booking['check_out'], $id)) {
+        $error = 'These dates are no longer available. The booking status was not changed.';
+    }
+    if ($error !== null) {
+        $pdo->rollBack();
+        flash($error, 'error');
+        go($detailUrl);
+    }
+
+    $q = $pdo->prepare('UPDATE bookings SET status=?,cancelled_at=NULL WHERE booking_id=?');
     $q->execute([$status, $id]);
+    $pdo->commit();
     flash('Booking status updated.');
-    go('?page=booking-detail&id=' . $id);}
+    go($detailUrl);
+}
 
 if ($action === 'staff_cancel_booking') {
     $id = (int) ($_POST['booking_id'] ?? 0);
@@ -305,7 +344,7 @@ if ($action === 'create_block' || $action === 'update_block') {
             $pdo->rollBack();
             flash('Active date block not found.', 'error');
             go('?page=availability-calendar');}}
-    $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND (status IN ('Confirmed','Checked-in') OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online'))) AND check_in <= ? AND check_out > ? FOR UPDATE");
+    $q = $pdo->prepare("SELECT booking_id FROM bookings WHERE homestay_id=? AND status IN ('Confirmed','Checked-in') AND check_in <= ? AND check_out > ? FOR UPDATE");
     $q->execute([$home, $end, $start]);
     if ($q->fetch()) {
         $pdo->rollBack();

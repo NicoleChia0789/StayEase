@@ -532,6 +532,39 @@ function normalize_signup_phone(string $phone): ?string {
 function cancellation_reason_options(): array {
     return ['Wrong dates or times', 'Change of travel plans', 'Guest count changed', 'Found another homestay', 'Booking made by mistake', 'Other'];
 }
+
+// 在事务内锁定房源，检查是否与已确认的订单或封锁日期重叠。
+// Lock the homestay within a transaction and check for confirmed bookings or blocked dates.
+// Input / 输入：PDO, homestay ID, check-in/out dates, booking ID to exclude.
+// Output / 输出：true if the dates cannot be confirmed / 日期无法确认时返回 true。
+function booking_dates_unavailable(PDO $pdo, int $home, string $checkIn, string $checkOut, int $bookingId): bool
+{
+    $lock = $pdo->prepare('SELECT homestay_id FROM homestays WHERE homestay_id=? FOR UPDATE');
+    $lock->execute([$home]);
+    if ($lock->fetchColumn() === false) {
+        return true;
+    }
+
+    $booked = $pdo->prepare(
+        "SELECT booking_id FROM bookings
+         WHERE homestay_id=? AND booking_id<>? AND status IN ('Confirmed','Checked-in')
+           AND check_in < ? AND check_out > ?
+         LIMIT 1 FOR UPDATE"
+    );
+    $booked->execute([$home, $bookingId, $checkOut, $checkIn]);
+    if ($booked->fetchColumn() !== false) {
+        return true;
+    }
+
+    $blocked = $pdo->prepare(
+        "SELECT block_id FROM blocked_dates
+         WHERE homestay_id=? AND status='Active' AND start_date < ? AND end_date >= ?
+         LIMIT 1 FOR UPDATE"
+    );
+    $blocked->execute([$home, $checkOut, $checkIn]);
+    return $blocked->fetchColumn() !== false;
+}
+
 // 计算住宿总价、价格规则折扣和优惠码折扣。
 // Calculate the stay total, pricing-rule discount and promo discount.
 // 功能：计算住宿价格、规则折扣和优惠码。输入：数据库、房源、日期和优惠码。输出：报价资料数组。

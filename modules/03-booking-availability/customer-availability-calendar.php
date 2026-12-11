@@ -59,8 +59,7 @@ if ($pdo && $calendarHomeId) {
         SELECT check_in AS start_date, check_out AS end_date, 'booking' AS range_kind
         FROM bookings
         WHERE homestay_id=?
-          AND (status IN ('Confirmed','Checked-in')
-            OR (status='Pending' AND (created_by IS NOT NULL OR booking_source<>'Online')))
+          AND status IN ('Confirmed','Checked-in')
           AND check_in < ? AND check_out > ?
         UNION ALL
         SELECT start_date, end_date, 'block' AS range_kind
