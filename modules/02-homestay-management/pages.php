@@ -13,16 +13,20 @@ require_once __DIR__ . '/functions.php';
 <?php if ($page === 'homestays-admin') : ?>
 <div class="screen-title"><div><span class="eyebrow">HOMESTAY MANAGEMENT</span><h1>Homestay inventory</h1><p>Manage the listings customers can browse and book.</p></div><a class="mock-button primary" href="?page=homestay-form">＋ Add homestay</a></div>
 <?php
-    $activeListingCount = count(array_filter($homestays, static fn($item) => $item['status'] === 'Active'));
-    $inactiveListingCount = count($homestays) - $activeListingCount;
+    $listingCounts = array_count_values(array_column($homestays, 'status'));
+    $inventoryStatusOptions = ['Active' => 'Available', 'Inactive' => 'Inactive', 'Maintenance' => 'Maintenance'];
     $inventoryStates = array_values(array_unique(array_map('stay_state_for_home', $homestays)));
     sort($inventoryStates, SORT_NATURAL | SORT_FLAG_CASE);
-    $inventoryStateFilter = trim((string) ($_GET['state'] ?? ''));
-    $inventoryHomestays = $inventoryStateFilter === ''
-        ? $homestays
-        : array_values(array_filter($homestays, static fn($item) => strcasecmp(stay_state_for_home($item), $inventoryStateFilter) === 0));
+    $requestedState = $_GET['state'] ?? '';
+    $inventoryStateFilter = is_string($requestedState) ? trim($requestedState) : '';
+    $requestedStatus = $_GET['status'] ?? '';
+    $inventoryStatusFilter = is_string($requestedStatus) && isset($inventoryStatusOptions[$requestedStatus]) ? $requestedStatus : '';
+    $inventoryHasFilters = $inventoryStateFilter !== '' || $inventoryStatusFilter !== '';
+    $inventoryHomestays = array_filter($homestays, static fn($item) =>
+        ($inventoryStateFilter === '' || strcasecmp(stay_state_for_home($item), $inventoryStateFilter) === 0)
+        && ($inventoryStatusFilter === '' || $item['status'] === $inventoryStatusFilter));
 ?>
-<p class="listing-inventory-meta"><?= count($homestays)?> saved properties · <?= $activeListingCount?> bookable · <?= $inactiveListingCount?> inactive, kept for history</p>
+<p class="listing-inventory-meta"><?= count($homestays)?> saved properties · <?= $listingCounts['Active'] ?? 0?> bookable · <?= $listingCounts['Inactive'] ?? 0?> inactive · <?= $listingCounts['Maintenance'] ?? 0?> under maintenance</p>
 <form class="toolbar-row staff-listing-filter" method="get">
     <input type="hidden" name="page" value="homestays-admin">
     <label class="mock-field"><span>FILTER BY STATE / REGION</span><select name="state">
@@ -31,16 +35,32 @@ require_once __DIR__ . '/functions.php';
             <option value="<?= esc($stateOption)?>" <?= strcasecmp($inventoryStateFilter, $stateOption) === 0 ? 'selected' : ''?>><?= esc($stateOption)?></option>
         <?php endforeach;?>
     </select></label>
-    <button class="mock-button outline" type="submit">Apply filter</button>
-    <?php if ($inventoryStateFilter !== '') : ?><a class="mock-button outline" href="?page=homestays-admin">Clear</a><?php endif;?>
+    <label class="mock-field"><span>FILTER BY STATUS</span><select name="status">
+        <option value="">All statuses</option>
+        <?php foreach ($inventoryStatusOptions as $statusValue => $statusLabel) : ?>
+            <option value="<?= esc($statusValue)?>" <?= $inventoryStatusFilter === $statusValue ? 'selected' : ''?>><?= esc($statusLabel)?></option>
+        <?php endforeach;?>
+    </select></label>
+    <button class="mock-button outline" type="submit">Apply filters</button>
+    <?php if ($inventoryHasFilters) : ?><a class="mock-button outline" href="?page=homestays-admin">Clear</a><?php endif;?>
 </form>
 <section class="homestay-manager-list" aria-label="Homestay listings">
 <?php foreach ($inventoryHomestays as $h) :
     $managerImage = (string) ($h['image'] ?? '');
     if (! preg_match('~^https?://~i', $managerImage) && ! is_file(dirname(__DIR__, 2) . '/' . ltrim($managerImage, '/')))
         $managerImage = 'assets/homestay-placeholder.svg';?><article class="homestay-manager-card"><a class="manager-card-photo" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>"><img src="<?= esc($managerImage)?>" onerror="this.onerror=null;this.src='assets/homestay-placeholder.svg'" alt="<?= esc($h['name'])?> property photo"></a><div class="manager-card-name"><span class="eyebrow"><?= esc(strtoupper(stay_state_for_home($h)))?></span><h2><?= esc($h['name'])?></h2><p><?= (int) $h['bedrooms'] > 0 ? (int) $h['bedrooms'] . ' ' . ((int) $h['bedrooms'] === 1 ? 'bedroom' : 'bedrooms') : 'Studio'?> · <?= (float) $h['bathrooms']?> <?= (float) $h['bathrooms'] === 1.0 ? 'bathroom' : 'bathrooms'?> · Up to <?= (int) $h['capacity']?> guests</p></div><div class="manager-card-price"><small>PRICE / NIGHT</small><b><?= money($h['base_price'])?></b><span><?= (int) $h['review_count'] > 0 ? '★ ' . number_format((float) $h['rating'], 1) . ' · ' . (int) $h['review_count'] . ' reviews' : 'New listing'?></span></div><span class="manager-status <?= strtolower(esc($h['status']))?>"><?= esc($h['status'] === 'Active' ? 'Available' : $h['status'])?></span><div class="manager-card-actions"><a class="mock-button outline" href="?page=homestay-form&id=<?= (int) $h['homestay_id']?>">View or edit details</a><form method="post" onsubmit="return confirm('Remove this homestay? Booking and draft history will be preserved; records with history will be marked unavailable.')"><input type="hidden" name="action" value="delete_homestay"><input type="hidden" name="homestay_id" value="<?= (int) $h['homestay_id']?>"><button type="submit" class="mock-button danger">Remove homestay</button></form></div></article><?php endforeach;?>
-<?php if (! $inventoryHomestays) :
-        ?><div class="empty-state"><h2><?= $inventoryStateFilter === '' ? 'No homestays yet' : 'No homestays in this region'?></h2><?php if ($inventoryStateFilter === '') : ?><a class="mock-button primary" href="?page=homestay-form">＋ Add your first homestay</a><?php else : ?><a class="mock-button outline" href="?page=homestays-admin">Clear region filter</a><?php endif;?></div><?php endif;?></section>
+<?php if (! $inventoryHomestays) : ?>
+    <div class="empty-state">
+        <?php if ($inventoryHasFilters) : ?>
+            <h2>No homestays match your filters</h2>
+            <a class="mock-button outline" href="?page=homestays-admin">Clear filters</a>
+        <?php else : ?>
+            <h2>No homestays yet</h2>
+            <a class="mock-button primary" href="?page=homestay-form">＋ Add your first homestay</a>
+        <?php endif;?>
+    </div>
+<?php endif;?>
+</section>
 
 <?php endif; ?>
 
