@@ -35,7 +35,7 @@ if ($page === 'customers') {
     $customers = [];
     $counts = ['all' => 0, 'Active' => 0, 'Inactive' => 0];
     if ($pdo) {
-        $counts['all'] = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role='User'")->fetchColumn();
+        $counts['all'] = (int) stayease_timed_query($pdo, "SELECT COUNT(*) FROM users WHERE role='User'")->fetchColumn();
         foreach (['Active', 'Inactive'] as $state) {
             $s = $pdo->prepare("SELECT COUNT(*) FROM users WHERE role='User' AND status=?");
             $s->execute([$state]);

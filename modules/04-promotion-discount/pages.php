@@ -77,7 +77,7 @@
             $ruleQuery->execute([$pricingHomeFilter]);
             $rules = $ruleQuery->fetchAll();
         } else {
-            $rules = $pdo->query('SELECT r.*,h.name homestay FROM pricing_rules r LEFT JOIN homestays h ON h.homestay_id=r.homestay_id WHERE r.deleted_at IS NULL ORDER BY r.created_at DESC')->fetchAll();
+            $rules = stayease_timed_query($pdo, 'SELECT r.*,h.name homestay FROM pricing_rules r LEFT JOIN homestays h ON h.homestay_id=r.homestay_id WHERE r.deleted_at IS NULL ORDER BY r.created_at DESC')->fetchAll();
         }
     }
     $pr = $liveRule ?: ['rule_id' => 0, 'homestay_id' => '', 'rule_name' => '', 'rule_type' => 'Seasonal', 'start_date' => '', 'end_date' => '', 'min_nights' => '', 'adjust_percent' => '', 'status' => 'Active'];?><div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1><?= $page === 'pricing-rule-form' ? ($pr['rule_id'] ? 'Edit pricing rule' : 'Add pricing rule') : 'Pricing rules'?></h1><p>Set seasonal and weekend prices or a long-stay discount used during booking estimates.</p></div><?php if ($page === 'pricing-rules') :

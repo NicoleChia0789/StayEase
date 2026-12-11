@@ -15,7 +15,7 @@
 global $stay, $stayImages, $all, $pdo;
 $detailPhoto = static function (string $path): string {
     if (preg_match('~^https?://~i', $path) || is_file(dirname(__DIR__, 2) . '/' . ltrim($path, '/')))
-        return $path;
+        return homestay_image_for_display($path);
     return 'assets/homestay-placeholder.svg';
 };
 $detailPhotos = array_slice($stayImages ?: [$stay['image']], 0, 5);
@@ -29,7 +29,7 @@ if ($pdo) {
     $propertyReview = $reviewQuery->fetch() ?: null;
 }
 if (current_user() && current_user()['role'] === 'Staff' && $pdo) {
-    $customers = $pdo->query("SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
+    $customers = stayease_timed_query($pdo, "SELECT user_id,full_name,email FROM users WHERE role='User' AND status='Active' ORDER BY full_name")->fetchAll();
 }
 ?>
 <main class="detail-page">

@@ -90,6 +90,116 @@ function db_last_insert_id(PDO $pdo, string $table, string $column): int
 
 date_default_timezone_set(app_setting('STAYEASE_TIMEZONE', 'Asia/Kuala_Lumpur'));
 
+// Track elapsed time only; never retain SQL text, parameter values, or user data.
+$GLOBALS['stayease_request_started_at'] = microtime(true);
+$GLOBALS['stayease_db_query_ms'] = 0.0;
+$GLOBALS['stayease_db_query_count'] = 0;
+$GLOBALS['stayease_db_connect_ms'] = 0.0;
+$GLOBALS['stayease_booking_maintenance_ms'] = 0.0;
+register_shutdown_function('stayease_report_slow_request');
+
+function stayease_record_db_query_time(float $elapsedMs): void
+{
+    $GLOBALS['stayease_db_query_ms'] = (float) ($GLOBALS['stayease_db_query_ms'] ?? 0.0) + $elapsedMs;
+    $GLOBALS['stayease_db_query_count'] = (int) ($GLOBALS['stayease_db_query_count'] ?? 0) + 1;
+}
+
+final class StayEaseTimedPDOStatement extends PDOStatement
+{
+    protected function __construct() {}
+
+    public function execute(?array $params = null): bool
+    {
+        $startedAt = microtime(true);
+        try {
+            return parent::execute($params);
+        } finally {
+            stayease_record_db_query_time((microtime(true) - $startedAt) * 1000);
+        }
+    }
+}
+
+function stayease_timed_query(PDO $pdo, string $sql)
+{
+    $startedAt = microtime(true);
+    try {
+        return $pdo->query($sql);
+    } finally {
+        stayease_record_db_query_time((microtime(true) - $startedAt) * 1000);
+    }
+}
+
+function stayease_timed_exec(PDO $pdo, string $sql)
+{
+    $startedAt = microtime(true);
+    try {
+        return $pdo->exec($sql);
+    } finally {
+        stayease_record_db_query_time((microtime(true) - $startedAt) * 1000);
+    }
+}
+
+function stayease_report_slow_request(): void
+{
+    $elapsedMs = (microtime(true) - (float) ($GLOBALS['stayease_request_started_at'] ?? microtime(true))) * 1000;
+    $connectMs = (float) ($GLOBALS['stayease_db_connect_ms'] ?? 0.0);
+    $queryMs = (float) ($GLOBALS['stayease_db_query_ms'] ?? 0.0);
+    $maintenanceMs = (float) ($GLOBALS['stayease_booking_maintenance_ms'] ?? 0.0);
+
+    if (! headers_sent()) {
+        $route = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($_GET['page'] ?? 'home')) ?: 'home';
+        header('Server-Timing: php;dur=' . number_format($elapsedMs, 1, '.', '')
+            . ', db-connect;dur=' . number_format($connectMs, 1, '.', '')
+            . ', db-queries;dur=' . number_format($queryMs, 1, '.', '')
+            . ', booking-maintenance;dur=' . number_format($maintenanceMs, 1, '.', '')
+            . ', route;desc="' . $route . '"');
+    }
+
+    // Log only slow requests, using route/action labels and aggregate timings.
+    // SQL, parameters, credentials, payment details and personal data are never logged.
+    if ($elapsedMs < 500) {
+        return;
+    }
+
+    $route = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($_GET['page'] ?? 'home')) ?: 'home';
+    $action = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($_POST['action'] ?? '')) ?: 'none';
+    error_log('[StayEase perf] route=' . $route . ' action=' . substr($action, 0, 40)
+        . ' php_ms=' . number_format($elapsedMs, 1, '.', '')
+        . ' db_connect_ms=' . number_format($connectMs, 1, '.', '')
+        . ' db_query_ms=' . number_format($queryMs, 1, '.', '')
+        . ' db_query_count=' . (int) ($GLOBALS['stayease_db_query_count'] ?? 0)
+        . ' booking_maintenance_ms=' . number_format($maintenanceMs, 1, '.', ''));
+}
+
+function homestay_image_for_display(string $imagePath): string
+{
+    static $resolved = [];
+    if (array_key_exists($imagePath, $resolved)) {
+        return $resolved[$imagePath];
+    }
+
+    $relativePath = ltrim(str_replace('\\', '/', $imagePath), '/');
+    if (! preg_match('~^uploads/homestays/.+\.(?:jpe?g)$~i', $relativePath)) {
+        return $resolved[$imagePath] = $imagePath;
+    }
+
+    $projectRoot = realpath(dirname(__DIR__));
+    $uploadRoot = realpath(dirname(__DIR__) . '/uploads/homestays');
+    $source = $projectRoot ? realpath($projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath)) : false;
+    if (! $projectRoot || ! $uploadRoot || ! $source
+        || ! str_starts_with(strtolower($source), strtolower(rtrim($uploadRoot, '\\/') . DIRECTORY_SEPARATOR))) {
+        return $resolved[$imagePath] = $imagePath;
+    }
+
+    $optimized = dirname($source) . DIRECTORY_SEPARATOR . pathinfo($source, PATHINFO_FILENAME) . '.optimized.jpg';
+    if (! is_file($optimized)) {
+        return $resolved[$imagePath] = $imagePath;
+    }
+
+    $projectPrefix = rtrim($projectRoot, '\\/') . DIRECTORY_SEPARATOR;
+    return $resolved[$imagePath] = str_replace(DIRECTORY_SEPARATOR, '/', substr($optimized, strlen($projectPrefix)));
+}
+
 // 连接目前选定的数据库，并同步会随时间变化的预订状态。
 // Connect to the selected database and refresh booking states that depend on time.
 // 功能：连接 StayEase 数据库。输入：无。输出：PDO 连线或 null。
@@ -99,6 +209,9 @@ function db(): ?PDO {
     if ($pdo !== false)
         return $pdo;
     $driver = strtolower(app_setting('STAYEASE_DB_DRIVER', 'mysql'));
+    $databaseStartedAt = microtime(true);
+    $databaseConnectedAt = null;
+    $maintenanceMs = 0.0;
     try {
         if ($driver === 'pgsql') {
             $host = app_setting('STAYEASE_SUPABASE_HOST');
@@ -122,24 +235,51 @@ function db(): ?PDO {
         $pdo = new PDO($dsn, $user, $pass, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_STATEMENT_CLASS => [StayEaseTimedPDOStatement::class, []],
         ]);
+        $databaseConnectedAt = microtime(true);
+        $GLOBALS['stayease_db_connect_ms'] = ($databaseConnectedAt - $databaseStartedAt) * 1000;
 
         if ($driver === 'mysql') {
             // Keep MySQL date functions aligned with the PHP timezone.
             // 让 MySQL 日期函数跟 PHP 使用的时区一致。
-            $pdo->exec('SET time_zone = ' . $pdo->quote(date('P')));
+            stayease_timed_exec($pdo, 'SET time_zone = ' . $pdo->quote(date('P')));
         }
 
         // Public page views can arrive in quick succession. Re-running the booking and payment
         // maintenance batch on every read adds avoidable round trips to a remote database.
         // Keep mutations current, while sharing one maintenance pass across nearby GET requests.
-        if (($_SERVER['REQUEST_METHOD'] ?? 'CLI') === 'GET') {
+        $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'CLI';
+        if ($requestMethod === 'GET') {
+            $maintenanceStartedAt = microtime(true);
             sync_booking_statuses_if_due($pdo);
-        } else {
+            $maintenanceMs = (microtime(true) - $maintenanceStartedAt) * 1000;
+        } elseif ($requestMethod !== 'POST' || in_array((string) ($_POST['action'] ?? ''), [
+            'create_booking', 'change_booking_status', 'cancel_booking', 'staff_cancel_booking',
+            'decide_cancel_request', 'record_offline_payment', 'reject_payment',
+            'decide_refund_request', 'record_approved_refund', 'close_refund_request',
+            'submit_payment', 'cancel_payment',
+        ], true)) {
+            $maintenanceStartedAt = microtime(true);
             sync_booking_statuses($pdo);
+            $maintenanceMs = (microtime(true) - $maintenanceStartedAt) * 1000;
+        }
+        $GLOBALS['stayease_booking_maintenance_ms'] = $maintenanceMs;
+
+        if (! headers_sent()) {
+            $connectMs = (($databaseConnectedAt ?? microtime(true)) - $databaseStartedAt) * 1000;
+            $GLOBALS['stayease_db_connect_ms'] = $connectMs;
+            header('Server-Timing: db-connect;dur=' . number_format($connectMs, 1, '.', '')
+                . ', booking-maintenance;dur=' . number_format($maintenanceMs, 1, '.', ''));
         }
         return $pdo;
     } catch (Throwable $e) {
+        if (! headers_sent()) {
+            $connectMs = (($databaseConnectedAt ?? microtime(true)) - $databaseStartedAt) * 1000;
+            $GLOBALS['stayease_db_connect_ms'] = $connectMs;
+            header('Server-Timing: db-connect;dur=' . number_format($connectMs, 1, '.', '')
+                . ', booking-maintenance;dur=' . number_format($maintenanceMs, 1, '.', ''));
+        }
         // Keep technical details in the server log, not in the page output.
         error_log('[StayEase] Database setup/query failed. SQLSTATE ' . (string) $e->getCode());
         $pdo = null;
@@ -204,7 +344,7 @@ function sync_booking_statuses(PDO $pdo): void
         return;
     }
 
-    $pdo->exec("INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
+    stayease_timed_exec($pdo, "INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
         SELECT b.booking_id,b.total_price,'Full','Other','Pending','Awaiting customer payment selection.'
         FROM bookings b
         WHERE b.status='Pending' AND b.total_price>0
@@ -212,7 +352,7 @@ function sync_booking_statuses(PDO $pdo): void
 
     // A same-day booking stays payable until the property's check-in time.
     // 当天入住的订单，在房源入住时间之前仍可付款。
-    $pdo->exec("UPDATE bookings b
+    stayease_timed_exec($pdo, "UPDATE bookings b
         JOIN homestays h ON h.homestay_id=b.homestay_id
         SET b.status='Cancelled',b.cancel_reason='Payment deadline passed before check-in',b.cancelled_at=NOW()
         WHERE b.status='Pending'
@@ -224,7 +364,7 @@ function sync_booking_statuses(PDO $pdo): void
               AND p.amount>p.refund_amount
         )");
 
-    $pdo->exec("UPDATE bookings b
+    stayease_timed_exec($pdo, "UPDATE bookings b
         JOIN homestays h ON h.homestay_id=b.homestay_id
         SET b.status='Cancelled',b.cancel_reason='Dates became unavailable after another booking was confirmed',b.cancelled_at=NOW()
         WHERE b.status='Pending'
@@ -238,7 +378,7 @@ function sync_booking_statuses(PDO $pdo): void
                 AND b.check_out>other.check_in
           )");
 
-    $pdo->exec("UPDATE payments p
+    stayease_timed_exec($pdo, "UPDATE payments p
         JOIN bookings b ON b.booking_id=p.booking_id
         SET p.status='Void'
         WHERE b.status='Cancelled'
@@ -248,13 +388,13 @@ function sync_booking_statuses(PDO $pdo): void
           )
           AND p.status='Pending'");
 
-    $pdo->exec("UPDATE bookings b
+    stayease_timed_exec($pdo, "UPDATE bookings b
         JOIN homestays h ON h.homestay_id=b.homestay_id
         SET b.status='Checked-out'
         WHERE b.status IN ('Confirmed','Checked-in')
           AND TIMESTAMP(b.check_out,h.check_out_time)<=NOW()");
 
-    $pdo->exec("UPDATE bookings b
+    stayease_timed_exec($pdo, "UPDATE bookings b
         JOIN homestays h ON h.homestay_id=b.homestay_id
         SET b.status='Checked-in'
         WHERE b.status='Confirmed'
@@ -262,7 +402,7 @@ function sync_booking_statuses(PDO $pdo): void
 
     // Close an unpaid placeholder after its booking has been fully paid.
     // 订单已经全额付款后，关闭旧的待付款占位记录。
-    $pdo->exec("UPDATE payments pending_payment
+    stayease_timed_exec($pdo, "UPDATE payments pending_payment
         JOIN bookings b ON b.booking_id=pending_payment.booking_id
         JOIN (
             SELECT booking_id,SUM(amount-refund_amount) paid_total
@@ -278,7 +418,7 @@ function sync_booking_statuses(PDO $pdo): void
 
     // Correct legacy void placeholders that still claim checkout is awaiting payment.
     // 修正旧的作废记录，避免已付款后仍显示等待顾客付款。
-    $pdo->exec("UPDATE payments old_placeholder
+    stayease_timed_exec($pdo, "UPDATE payments old_placeholder
         JOIN bookings b ON b.booking_id=old_placeholder.booking_id
         JOIN (
             SELECT booking_id,SUM(amount-refund_amount) paid_total
@@ -302,7 +442,7 @@ function sync_postgres_booking_statuses(PDO $pdo): void
     // 先设马来西亚时区，再在同一批次更新预订状态。
     // Set the app time zone and update booking statuses in one database round trip.
     $timezone = $pdo->quote(app_setting('STAYEASE_TIMEZONE', 'Asia/Kuala_Lumpur'));
-    $pdo->exec('SET TIME ZONE ' . $timezone . ';' . <<<'SQL'
+    stayease_timed_exec($pdo, 'SET TIME ZONE ' . $timezone . ';' . <<<'SQL'
         INSERT INTO payments(booking_id,amount,payment_type,payment_method,status,remarks)
         SELECT b.booking_id,b.total_price,'Full','Other','Pending','Awaiting customer payment selection.'
         FROM bookings b
@@ -724,10 +864,10 @@ function stays(): array {
         $tagAggregate = db_driver($pdo) === 'pgsql'
             ? "STRING_AGG(t.tag_name, '|')"
             : "GROUP_CONCAT(t.tag_name SEPARATOR '|')";
-        $rows = $pdo->query("SELECT h.*, COALESCE(r.avg_rating, 0) rating, COALESCE(r.review_count,0) review_count, (SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image, (SELECT $tagAggregate FROM homestay_tags ht JOIN tags t ON t.tag_id=ht.tag_id WHERE ht.homestay_id=h.homestay_id) tag_list FROM homestays h LEFT JOIN v_homestay_ratings r ON r.homestay_id=h.homestay_id WHERE h.status='Active' ORDER BY h.homestay_id")->fetchAll();
+        $rows = stayease_timed_query($pdo, "SELECT h.*, COALESCE(r.avg_rating, 0) rating, COALESCE(r.review_count,0) review_count, (SELECT image_path FROM homestay_images i WHERE i.homestay_id=h.homestay_id ORDER BY i.is_cover DESC,i.sort_order LIMIT 1) image, (SELECT $tagAggregate FROM homestay_tags ht JOIN tags t ON t.tag_id=ht.tag_id WHERE ht.homestay_id=h.homestay_id) tag_list FROM homestays h LEFT JOIN v_homestay_ratings r ON r.homestay_id=h.homestay_id WHERE h.status='Active' ORDER BY h.homestay_id")->fetchAll();
         foreach ($rows as &$s) {
             $s['state'] = stay_state_for_home($s);
-            $s['image'] = ! empty($s['image']) && (str_starts_with($s['image'], 'http') || is_file(dirname(__DIR__) . '/' . ltrim($s['image'], '/'))) ? $s['image'] : 'assets/homestay-placeholder.svg';
+            $s['image'] = ! empty($s['image']) && (str_starts_with($s['image'], 'http') || is_file(dirname(__DIR__) . '/' . ltrim($s['image'], '/'))) ? homestay_image_for_display((string) $s['image']) : 'assets/homestay-placeholder.svg';
             $s['tags'] = ! empty($s['tag_list']) ? explode('|', $s['tag_list']) : [];
             unset($s['tag_list']);
         }
@@ -760,7 +900,7 @@ function stay_facility_options(?PDO $pdo = null): array {
     if (! $pdo)
         return $labels;
     try {
-        $rows = $pdo->query('SELECT DISTINCT t.tag_name FROM tags t LEFT JOIN homestay_tags ht ON ht.tag_id=t.tag_id WHERE ht.homestay_id IS NOT NULL OR t.is_custom=TRUE ORDER BY t.tag_name')->fetchAll(PDO::FETCH_COLUMN);
+        $rows = stayease_timed_query($pdo, 'SELECT DISTINCT t.tag_name FROM tags t LEFT JOIN homestay_tags ht ON ht.tag_id=t.tag_id WHERE ht.homestay_id IS NOT NULL OR t.is_custom=TRUE ORDER BY t.tag_name')->fetchAll(PDO::FETCH_COLUMN);
         $options = [];
         foreach ($rows as $tag) {
             $key = strtolower(trim((string) $tag));
@@ -774,7 +914,7 @@ function stay_facility_options(?PDO $pdo = null): array {
                                     // Purpose: Build one listing card. Input: listing, draft, dates and guest count. Output: card HTML.
                                     function stay_card(array $s, int $draftId = 0, string $checkIn = '', string $checkOut = '', int $guests = 0): string {
                                         $id = (int) $s['homestay_id'];
-                                        $img = esc($s['image']);
+                                        $img = esc(homestay_image_for_display((string) $s['image']));
                                         $name = esc($s['name']);
                                         // Customer listing cards show only the normalized state to avoid duplicate city/state text.
                                         $place = esc(strtoupper(stay_state_for_home($s)));
