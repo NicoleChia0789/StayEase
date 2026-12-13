@@ -1,21 +1,23 @@
 # StayEase
 
-StayEase is a PHP homestay booking website prototype based on the supplied Figma Make design. The team uses a shared Supabase PostgreSQL database. A local MySQL database is also supported.
+StayEase is a PHP homestay booking website prototype based on the supplied Figma Make design. It uses PDO MySQL to connect to a MariaDB database.
 
-## Run locally with XAMPP and the team Supabase database
+## Connect to the imported AlwaysData MariaDB database
 
-1. Pull the latest code into the StayEase folder under `C:\xampp\htdocs`.
-2. In XAMPP Control Panel, open **Apache → Config → PHP (php.ini)**. Enable `extension=pdo_pgsql` by removing its leading semicolon if present, then restart Apache.
-3. Copy the settings from [`.env.example`](.env.example) into your local `.env`. If you already have a `.env`, keep your existing settings and add or update only the database entries.
-4. Open the team's existing Supabase project. In **Connect → Session pooler**, copy the host and pooler username into `.env`, and use the database password provided privately by the project owner. Keep port `5432`, database `postgres`, and SSL mode `require`. Keep your completed `.env` out of Git.
-5. Open `http://localhost/StayEase/` with Apache running. The shared database is already populated. Each teammate uses the same database, so bookings and edits are shared. MySQL can be stopped for this setup.
+1. Enable PHP's `pdo_mysql` extension. In XAMPP, use **Apache → Config → PHP (php.ini)**, then restart Apache.
+2. Copy the database keys from [`.env.example`](.env.example) into your private `.env` or set them in the PHP server environment. Use the connection values listed under **Databases → MySQL** in AlwaysData. Keep the password out of Git and preserve unrelated local settings. Set `STAYEASE_DB_SSL_CA` to a trusted CA bundle path when configuring verified TLS. [AlwaysData MariaDB connection settings](https://help.alwaysdata.com/en/docs/web-hosting/databases/mariadb/)
+3. Before opening the application, verify connectivity using the MariaDB client with the host, port, and user from AlwaysData. Use `-p` by itself to enter the password interactively. Run `SELECT VERSION(), DATABASE();`, `SHOW FULL TABLES;`, and `SELECT homestay_id, avg_rating, review_count FROM v_homestay_ratings LIMIT 1;` against the imported database.
+4. Run `SHOW COLUMNS FROM promo_codes LIKE 'deleted_at';` and `SHOW COLUMNS FROM pricing_rules LIKE 'deleted_at';`. If either column is missing, apply [the soft-delete column patch](database/stayease-mariadb-soft-delete-columns.sql) to the selected database before testing promotions and pricing rules. The patch preserves existing records and foreign keys.
+5. Use the existing 15 tables and `v_homestay_ratings` view. Keep the old Supabase database as a backup and leave the current live configuration in place until testing is complete. Opening StayEase even on a public page can run booking and payment maintenance, so use a separate test database for application smoke tests.
+
+On the test database, check customer registration, customer and staff sign-in, and staff-only access. Create and edit a listing with photos and facility tags, then check search, filters and ratings. Save and resume a booking draft, apply an active promotion, and try an overlapping reservation. Complete a simulated payment, open its PDF receipt, and exercise cancellation and staff refund processing. Confirm that review creation, editing and moderation update the public ratings as expected.
 
 ## Use a separate local MySQL database
 
 1. Start Apache and MySQL in the XAMPP Control Panel.
 2. For a fresh setup, import `database/stayease.sql` through phpMyAdmin, then import `database/curate-verified-homestays.sql`. On an existing database, import that same curation file after your previous setup migrations. It keeps listing rows and booking/draft history, retires duplicate or illustrative listing IDs 14–24, corrects the verified OUG, Seapark and Kuala Lumpur suite details, and adds eight more real property examples. The final inventory has 12 active listings with distinct official property photos. StayEase availability and the listed rates remain demonstration data and do not reflect live inventory or current quotes from the property owners.
-3. Open `http://localhost/StayEase/`.
-4. Set `STAYEASE_DB_DRIVER=mysql` in your local `.env`. Optional overrides are `STAYEASE_DB_HOST`, `STAYEASE_DB_NAME`, `STAYEASE_DB_USER`, and `STAYEASE_DB_PASSWORD`. The defaults are `127.0.0.1`, `stayease`, `root`, and an empty password.
+3. Apply the [soft-delete column patch](database/stayease-mariadb-soft-delete-columns.sql) to the local database if the columns are missing.
+4. Set `STAYEASE_DB_HOST`, `STAYEASE_DB_NAME`, `STAYEASE_DB_USER`, and `STAYEASE_DB_PASSWORD` for the local instance, then open `http://localhost/StayEase/`. A standard XAMPP setup uses host `127.0.0.1`, database `stayease`, and port `3306`.
 
 The application expects the selected database's tables to be in place. Import `database/stayease.sql` only for a fresh MySQL database because that setup script recreates its tables. Drafts belong to a user, retain homestay/date/guest/promo/request details, and do not reserve dates. Account and draft storage require a working database connection.
 

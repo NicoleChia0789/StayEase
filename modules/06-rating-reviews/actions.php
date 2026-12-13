@@ -20,11 +20,7 @@ if ($action === 'save_review') {
         flash('Reviews require a completed paid stay and a 1–5 star rating.', 'error');
         go('?page=reviews-customer');
     }
-    if (db_driver($pdo) === 'pgsql') {
-        $q = $pdo->prepare("INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,'Visible') ON CONFLICT (booking_id) DO UPDATE SET rating=EXCLUDED.rating,comment=EXCLUDED.comment");
-    } else {
-        $q = $pdo->prepare("INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,'Visible') ON DUPLICATE KEY UPDATE rating=VALUES(rating),comment=VALUES(comment)");
-    }
+    $q = $pdo->prepare("INSERT INTO reviews(booking_id,rating,comment,status) VALUES(?,?,?,'Visible') ON DUPLICATE KEY UPDATE rating=VALUES(rating),comment=VALUES(comment)");
     $q->execute([$booking, $rating, $comment]);
     flash('Your review was saved.');
     go('?page=reviews-customer');}
@@ -32,17 +28,9 @@ if ($action === 'save_review') {
 if ($action === 'delete_review') {
     $reviewId = (int) ($_POST['review_id'] ?? 0);
     $pdo->beginTransaction();
-    if (db_driver($pdo) === 'pgsql') {
-        $q = $pdo->prepare("DELETE FROM review_moderation_log l USING reviews r,bookings b WHERE l.review_id=r.review_id AND b.booking_id=r.booking_id AND r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
-    } else {
-        $q = $pdo->prepare("DELETE l FROM review_moderation_log l JOIN reviews r ON r.review_id=l.review_id JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
-    }
+    $q = $pdo->prepare("DELETE l FROM review_moderation_log l JOIN reviews r ON r.review_id=l.review_id JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
     $q->execute([$reviewId, current_user()['user_id']]);
-    if (db_driver($pdo) === 'pgsql') {
-        $q = $pdo->prepare("DELETE FROM reviews r USING bookings b WHERE b.booking_id=r.booking_id AND r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
-    } else {
-        $q = $pdo->prepare("DELETE r FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
-    }
+    $q = $pdo->prepare("DELETE r FROM reviews r JOIN bookings b ON b.booking_id=r.booking_id WHERE r.review_id=? AND r.is_demo=FALSE AND b.user_id=? AND (b.special_requests IS NULL OR b.special_requests NOT LIKE 'DEMO_ASSIGNMENT_REVIEW_FIXTURE%')");
     $q->execute([$reviewId, current_user()['user_id']]);
     $deleted = $q->rowCount() > 0;
     $pdo->commit();

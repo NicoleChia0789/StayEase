@@ -52,7 +52,7 @@ if ($page === 'customers') {
             $sql .= ' AND u.status=?';
             $params[] = $status;
         }
-        $sql .= ' GROUP BY u.user_id ORDER BY u.created_at DESC LIMIT 100';
+        $sql .= ' GROUP BY u.user_id,u.full_name,u.email,u.phone,u.status,u.created_at ORDER BY u.created_at DESC LIMIT 100';
         $s = $pdo->prepare($sql);
         $s->execute($params);
         $customers = $s->fetchAll();
@@ -61,7 +61,7 @@ if ($page === 'customers') {
     <main class="module-page">
       <div class="screen-title"><div><span class="eyebrow">CUSTOMER MANAGEMENT</span><h1>Customer directory</h1><p>Search accounts, update customer details and preserve their booking history.</p></div><a class="mock-button primary" href="?page=customer-form">＋ Register customer</a></div>
       <?php if (! $pdo) :
-          ?><div class="availability-note">Customer records are unavailable because StayEase could not connect to MySQL. Start the XAMPP MySQL service and import <code>database/stayease.sql</code>.</div><?php else : ?>
+          ?><div class="availability-note">Customer records are unavailable because StayEase could not connect to the configured database.</div><?php else : ?>
       <div class="metric-row"><div><small>TOTAL CUSTOMERS</small><b><?= $counts['all'] ?></b><span>Customer accounts</span></div><div><small>ACTIVE</small><b><?= $counts['Active'] ?></b><span>Can sign in and book</span></div><div><small>INACTIVE</small><b><?= $counts['Inactive'] ?></b><span>History retained</span></div></div>
       <section class="mock-panel"><form class="toolbar-row" method="get"><input type="hidden" name="page" value="customers"><div class="mock-search">⌕ <input name="q" value="<?= esc($query) ?>" placeholder="Search name, email or phone" aria-label="Search customers by name, email or phone"></div><select name="status"><option value="">All account statuses</option><option value="Active" <?= $status === 'Active' ? 'selected' : '' ?>>Active</option><option value="Inactive" <?= $status === 'Inactive' ? 'selected' : '' ?>>Inactive</option></select><button class="mock-button outline">Search</button></form>
         <div class="mock-table-wrap"><table class="mock-table"><thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>PHONE</th><th>BOOKINGS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
@@ -80,7 +80,7 @@ elseif ($page === 'customer-form') {
     ?>
     <main class="module-page"><div class="mock-breadcrumb"><a href="?page=customers">Customers</a> / Register customer</div><div class="screen-title"><div><span class="eyebrow">CUSTOMER MANAGEMENT</span><h1>Register a customer</h1><p>Staff can create an account for a walk-in or phone guest. Staff accounts are predefined separately.</p></div></div>
       <?php if (! $pdo) :
-          ?><div class="availability-note">The database is unavailable. Start XAMPP MySQL before creating an account.</div><?php else : ?>
+          ?><div class="availability-note">The database is unavailable. Please try again when service is restored.</div><?php else : ?>
       <form class="mock-panel form-narrow customer-form" method="post"><input type="hidden" name="action" value="create_customer"><div class="panel-heading"><div><h2>Customer information</h2><p>All fields are required. The email address must be unique.</p></div><span class="pill active">Role: Customer</span></div>
         <label class="mock-field"><span>FULL NAME *</span><input name="full_name" maxlength="100" autocomplete="name" required></label><label class="mock-field"><span>EMAIL ADDRESS *</span><input type="email" name="email" maxlength="100" autocomplete="email" required></label><label class="mock-field"><span>PHONE NUMBER *</span><input name="phone" maxlength="20" autocomplete="tel" required></label><label class="mock-field"><span>TEMPORARY PASSWORD *</span><input type="password" name="password" minlength="8" autocomplete="new-password" required><small>At least 8 characters. Give it to the customer privately.</small></label>
         <div class="panel-actions"><button class="mock-button primary" type="submit">Create customer account</button><a class="mock-button outline" href="?page=customers">Cancel</a></div>

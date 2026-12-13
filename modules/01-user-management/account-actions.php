@@ -91,7 +91,7 @@ if (in_array($action, ['create_customer', 'update_customer', 'toggle_customer_st
             $q = $pdo->prepare("INSERT INTO users(full_name,email,password_hash,phone,role,status) VALUES(?,?,?,?, 'User','Active')");
             $q->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT), $phone]);
             flash('Customer account created. Share the temporary password with the customer securely.');
-            go('?page=customer-detail&id=' . db_last_insert_id($pdo, 'users', 'user_id'));
+            go('?page=customer-detail&id=' . (int) $pdo->lastInsertId());
         }
         $id = (int) ($_POST['user_id'] ?? 0);
         $check = $pdo->prepare("SELECT user_id FROM users WHERE user_id=? AND role='User'");

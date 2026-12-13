@@ -57,7 +57,7 @@
 - `database/stayease.sql`：XAMPP / MariaDB 的主要建库脚本，创建表、关系和基础演示资料。
 - `database/curate-verified-homestays.sql`：在主 SQL 导入后执行，把房源资料整理为当前精选房源。全新安装需要这两个文件。
 - `database/stayease-current-schema-for-erd.sql`：给 ERD / data dictionary 使用的结构参考，不带完整演示资料。它不是用来替代主安装脚本的。
-- `database/stayease-supabase-schema.sql`：Supabase / PostgreSQL 的替代数据库结构；只有迁移到 Supabase 时才使用，不要导入 MariaDB。
+- `database/stayease-supabase-schema.sql` 和 `database/stayease-supabase-add-missing-columns.sql`：旧 Supabase / PostgreSQL 数据库的历史脚本。MariaDB 使用已导入的表和评分视图。
 - `payment_refund_log`（在主 SQL 中建立）：保存每次退款的金额、原因、员工及时间；原 `payments` 记录继续保留原付款金额和累计退款金额。
 
 ## 其他项目文件

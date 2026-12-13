@@ -137,7 +137,7 @@ if ($action === 'create_booking') {
         go('?page=booking-flow&step=dates');}
     $q = $pdo->prepare('INSERT INTO bookings(user_id,homestay_id,promo_id,created_by,check_in,check_out,guests,room_total,rule_discount,promo_discount,total_price,special_requests,status,booking_source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,\'Pending\',?)');
     $q->execute([$userId, $home, $promoId, $createdBy, $in, $out, $guests, $roomTotal, $longDiscount, $promoDiscount, $total, trim($_POST['special_requests'] ?? '') ?: null, $source]);
-    $bookingId = db_last_insert_id($pdo, 'bookings', 'booking_id');
+    $bookingId = (int) $pdo->lastInsertId();
 
     // 新订单先建立一笔待付款记录，顾客选付款方式后会把它作废并保存完成的付款。
     // Create a pending payment row now; checkout later voids it and records the completed payment.

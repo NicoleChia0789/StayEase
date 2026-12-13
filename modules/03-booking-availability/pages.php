@@ -32,14 +32,6 @@
     $myRows = [];
     $myBookingHomestays = [];
     if ($pdo && current_user()['role'] === 'User') {
-        // PostgreSQL already expires unpaid bookings and voids their pending payments during connection setup.
-        // PostgreSQL 在连接时已处理超时未付款的订单和对应付款，无需在这里重复执行。
-        if (db_driver($pdo) === 'mysql') {
-            $expire = $pdo->prepare("UPDATE bookings b JOIN homestays h ON h.homestay_id=b.homestay_id SET b.status='Cancelled',b.cancel_reason='Payment deadline passed before check-in',b.cancelled_at=NOW() WHERE b.user_id=? AND b.status='Pending' AND TIMESTAMP(b.check_in,h.check_in_time)<=NOW() AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.booking_id=b.booking_id AND p.status IN ('Paid','Partially Refunded') AND p.amount>p.refund_amount)");
-            $voidExpiredPayments = $pdo->prepare("UPDATE payments p JOIN bookings b ON b.booking_id=p.booking_id SET p.status='Void' WHERE b.user_id=? AND b.status='Cancelled' AND b.cancel_reason='Payment deadline passed before check-in' AND p.status='Pending'");
-            $expire->execute([$userId]);
-            $voidExpiredPayments->execute([$userId]);
-        }
         $stayOptions = $pdo->prepare('SELECT DISTINCT h.homestay_id,h.name FROM bookings b JOIN homestays h ON h.homestay_id=b.homestay_id WHERE b.user_id=? ORDER BY h.name');
         $stayOptions->execute([$userId]);
         $myBookingHomestays = $stayOptions->fetchAll();

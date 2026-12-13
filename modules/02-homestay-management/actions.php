@@ -81,11 +81,7 @@ if ($action === 'add_facility') {
             flash('Each facility name must be between 1 and 30 characters. Your form entries are kept.', 'error');
             go('?page=homestay-form' . ($id ? '&id=' . $id : '') . '#property-details');
         }
-        if (db_driver($pdo) === 'pgsql') {
-            $pdo->prepare('INSERT INTO tags(tag_name,is_custom) VALUES(?,TRUE) ON CONFLICT (tag_name) DO UPDATE SET is_custom=TRUE')->execute([$tag]);
-        } else {
-            $pdo->prepare('INSERT INTO tags(tag_name,is_custom) VALUES(?,1) ON DUPLICATE KEY UPDATE is_custom=1')->execute([$tag]);
-        }
+        $pdo->prepare('INSERT INTO tags(tag_name,is_custom) VALUES(?,1) ON DUPLICATE KEY UPDATE is_custom=1')->execute([$tag]);
         $q = $pdo->prepare('SELECT tag_id FROM tags WHERE tag_name=?');
         $q->execute([$tag]);
         $tagIds[] = (int) $q->fetchColumn();
@@ -151,7 +147,7 @@ if ($action === 'save_homestay') {
         $q->execute([$name, $state, $city, $address, $description, $bedrooms, $bathrooms, $capacity, $price, $status, $checkInTime, $checkOutTime, $id]);} else {
             $q = $pdo->prepare('INSERT INTO homestays(name,state,city,address,description,bedrooms,bathrooms,capacity,base_price,status,check_in_time,check_out_time) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
             $q->execute([$name, $state, $city, $address, $description, $bedrooms, $bathrooms, $capacity, $price, $status, $checkInTime, $checkOutTime]);
-            $id = db_last_insert_id($pdo, 'homestays', 'homestay_id');}
+            $id = (int) $pdo->lastInsertId();}
     if ($removePhotoIds) {
         $marks = implode(',', array_fill(0, count($removePhotoIds), '?'));
         $q = $pdo->prepare("SELECT image_path FROM homestay_images WHERE homestay_id=? AND image_id IN ($marks)");

@@ -118,8 +118,7 @@ endif;?>
     $payments = [];
     $paymentTotal = 0;
     if ($pdo) {
-        $paymentIdTextType = db_driver($pdo) === 'pgsql' ? 'TEXT' : 'CHAR';
-        $paymentWhere = " WHERE (p.remarks IS NULL OR p.remarks NOT LIKE 'Demo assignment fixture%') AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) AND (?='' OR p.status=?) AND (?='' OR u.full_name LIKE ? OR h.name LIKE ? OR CAST(b.booking_id AS $paymentIdTextType) LIKE ? OR CAST(p.payment_id AS $paymentIdTextType) LIKE ?)";
+        $paymentWhere = " WHERE (p.remarks IS NULL OR p.remarks NOT LIKE 'Demo assignment fixture%') AND (?=0 OR b.booking_id=?) AND (?=0 OR b.user_id=?) AND (?='' OR p.status=?) AND (?='' OR u.full_name LIKE ? OR h.name LIKE ? OR CAST(b.booking_id AS CHAR) LIKE ? OR CAST(p.payment_id AS CHAR) LIKE ?)";
         $paymentLike = '%' . $paymentSearch . '%';
         $paymentParams = [$paymentBookingFilter, $paymentBookingFilter, $paymentCustomerFilter, $paymentCustomerFilter, $paymentStatusFilter, $paymentStatusFilter, $paymentSearch, $paymentLike, $paymentLike, $paymentLike, $paymentLike];
         $q = $pdo->prepare('SELECT COUNT(*) FROM payments p JOIN bookings b ON b.booking_id=p.booking_id JOIN users u ON u.user_id=b.user_id JOIN homestays h ON h.homestay_id=b.homestay_id' . $paymentWhere);

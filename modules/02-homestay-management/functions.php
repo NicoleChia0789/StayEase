@@ -100,11 +100,7 @@ function store_homestay_photo_uploads(PDO $pdo, int $homestayId, array $photos):
                 throw new RuntimeException('The server could not move the uploaded homestay photo into place. Check folder permissions.');
             $saved[] = ['absolute' => $absolute, 'relative' => 'uploads/homestays/' . $homestayId . '/' . $file];
         }
-        if (db_driver($pdo) === 'pgsql') {
-            $q = $pdo->prepare('SELECT COUNT(*),COALESCE(MAX(sort_order),-1)+1,CASE WHEN COALESCE(BOOL_OR(is_cover),FALSE) THEN 1 ELSE 0 END FROM homestay_images WHERE homestay_id=?');
-        } else {
-            $q = $pdo->prepare('SELECT COUNT(*),COALESCE(MAX(sort_order),-1)+1,COALESCE(MAX(is_cover),0) FROM homestay_images WHERE homestay_id=?');
-        }
+        $q = $pdo->prepare('SELECT COUNT(*),COALESCE(MAX(sort_order),-1)+1,COALESCE(MAX(is_cover),0) FROM homestay_images WHERE homestay_id=?');
         $q->execute([$homestayId]);
         [$existingCount,$nextOrder,$hasCover] = $q->fetch(PDO::FETCH_NUM);
         $q = $pdo->prepare('INSERT INTO homestay_images(homestay_id,image_path,is_cover,sort_order) VALUES(?,?,?,?)');
