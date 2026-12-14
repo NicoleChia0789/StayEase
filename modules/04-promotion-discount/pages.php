@@ -31,7 +31,7 @@
 <?php if ($page === 'promotion-form') :
     $p = $livePromo ?: ['promo_id' => 0, 'code' => '', 'description' => '', 'discount_type' => 'Percent', 'discount_value' => '', 'min_nights' => 1, 'min_amount' => 0, 'valid_from' => '', 'valid_to' => '', 'usage_limit' => 100, 'status' => 'Active'];
     $p = array_merge($p, $promotionOld);
-    $promotionFirstDate = $p['promo_id'] ? '' : date('Y-m-d', strtotime('+1 day'));
+    $promotionFirstDate = date('Y-m-d', strtotime('+1 day'));
 ?>
 <div class="screen-title"><div><span class="eyebrow">PROMOTION MANAGEMENT</span><h1><?= $p['promo_id'] ? 'Edit promotion' : 'Create promotion'?></h1></div></div><form class="mock-panel form-narrow customer-form promotion-form" method="post"><input type="hidden" name="action" value="save_promotion"><input type="hidden" name="promo_id" value="<?= (int) $p['promo_id']?>"><div class="mock-form-grid"><label class="mock-field"><span>CODE</span><input name="code" value="<?= esc($p['code'])?>" maxlength="30" minlength="3" pattern="[A-Za-z0-9_-]{3,30}" required><small>3–30 letters or numbers, hyphen, underscore · e.g. STAY20</small><?php if (isset($promotionErrors['code'])) :
     ?><small class="field-error"><?= esc($promotionErrors['code'])?></small><?php endif;?></label><label class="mock-field"><span>DISCOUNT TYPE</span><select name="discount_type"><option value="Percent" <?= $p['discount_type'] === 'Percent' ? 'selected' : ''?>>Percentage</option><option value="Fixed" <?= $p['discount_type'] === 'Fixed' ? 'selected' : ''?>>Fixed RM</option></select><?php if (isset($promotionErrors['discount_type'])) :
@@ -43,7 +43,7 @@
     <label class="mock-field">
         <span>VALID FROM</span>
         <input type="date" name="valid_from" value="<?= esc($p['valid_from']) ?>"
-            <?= $promotionFirstDate ? 'min="' . esc($promotionFirstDate) . '"' : '' ?>
+            min="<?= esc($promotionFirstDate) ?>"
             data-range-start data-required-message="Please choose a start date."
             data-min-message="Please choose a future start date." required
             <?= isset($promotionErrors['valid_from']) ? 'aria-invalid="true"' : '' ?>>
@@ -54,7 +54,7 @@
     <label class="mock-field">
         <span>VALID UNTIL</span>
         <input type="date" name="valid_to" value="<?= esc($p['valid_to']) ?>"
-            <?= $promotionFirstDate ? 'min="' . esc($promotionFirstDate) . '"' : '' ?>
+            min="<?= esc($promotionFirstDate) ?>"
             data-range-end data-required-message="Please choose an end date."
             data-min-message="Please choose a future end date." required
             <?= isset($promotionErrors['valid_to']) ? 'aria-invalid="true"' : '' ?>>
