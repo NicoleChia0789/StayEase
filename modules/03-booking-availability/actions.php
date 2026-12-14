@@ -61,9 +61,9 @@ if ($action === 'create_booking') {
     if ((int) $q->fetchColumn() + (int) $q2->fetchColumn() > 0) {
         flash('Those dates are not available. Choose another date range.', 'error');
         go('?page=booking-flow&step=dates');}
-    $q = $pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
+    $q = $pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND deleted_at IS NULL AND (homestay_id=? OR homestay_id IS NULL)");
     $q->execute([$home]);
-    $rules = $q->fetchAll();
+    $rules = stayease_resolve_pricing_rules($q->fetchAll(), $home);
     $roomTotal = 0.0;
     $longDiscount = 0.0;
     for ($day = strtotime($in);$day < strtotime($out);$day = strtotime('+1 day', $day)) {

@@ -156,6 +156,34 @@ if ($action === 'save_pricing_rule') {
         $errors['min_nights'] = 'Enter a minimum stay of 1 to 255 nights.';
     }
 
+    $homeExists = true;
+    if ($home > 0) {
+        $homeQuery = $pdo->prepare('SELECT 1 FROM homestays WHERE homestay_id=?');
+        $homeQuery->execute([$home]);
+        $homeExists = (bool) $homeQuery->fetchColumn();
+    }
+    if ($home < 0 || ! $homeExists) {
+        $errors['homestay_id'] = 'Choose an existing homestay or All Homestays.';
+    }
+    if ($status === 'Active' && in_array($type, ['Weekend', 'Seasonal', 'Long Stay'], true) && ! isset($errors['rule_type'])) {
+        $scopeSql = $home > 0 ? 'homestay_id=?' : 'homestay_id IS NULL';
+        $params = $home > 0 ? [$type, $home, $id] : [$type, $id];
+        $duplicateSql = "SELECT rule_id FROM pricing_rules WHERE status='Active' AND deleted_at IS NULL AND rule_type=? AND $scopeSql AND rule_id<>?";
+        if ($type === 'Weekend') {
+            $q = $pdo->prepare($duplicateSql . ' LIMIT 1');
+            $q->execute($params);
+            if ($q->fetchColumn()) $errors['rule_type'] = 'An active Weekend rule already exists for this scope. Edit it or deactivate it before adding another.';
+        } elseif ($type === 'Long Stay' && $nights !== false) {
+            $q = $pdo->prepare($duplicateSql . ' AND min_nights=? LIMIT 1');
+            $q->execute(array_merge($params, [$nights]));
+            if ($q->fetchColumn()) $errors['min_nights'] = 'An active Long Stay rule already uses this minimum-night requirement for this scope.';
+        } elseif ($type === 'Seasonal' && ! isset($errors['start_date']) && ! isset($errors['end_date'])) {
+            $q = $pdo->prepare($duplicateSql . ' AND start_date<=? AND end_date>=? LIMIT 1');
+            $q->execute(array_merge($params, [$end, $start]));
+            if ($q->fetchColumn()) $errors['start_date'] = 'These dates overlap another active Seasonal rule in this scope. Choose different dates or edit that rule.';
+        }
+    }
+
     // 返回同一个表单，并保留已填写的资料。 / Return to the same form with its entered values.
     if ($errors) {
         $_SESSION['pricing_rule_form'][$id] = ['errors' => $errors, 'values' => $values];
@@ -181,6 +209,28 @@ if ($action === 'save_pricing_rule') {
 if ($action === 'set_pricing_rule_status') {
     $id = (int) ($_POST['rule_id'] ?? 0);
     $status = ($_POST['status'] ?? '') === 'Inactive' ? 'Inactive' : 'Active';
+    if ($status === 'Active') {
+        $q = $pdo->prepare('SELECT * FROM pricing_rules WHERE rule_id=? AND deleted_at IS NULL');
+        $q->execute([$id]);
+        $rule = $q->fetch();
+        if ($rule) {
+            $home = (int) ($rule['homestay_id'] ?? 0);
+            $scope = $home > 0 ? 'homestay_id=?' : 'homestay_id IS NULL';
+            $params = [$rule['rule_type']];
+            if ($home > 0) $params[] = $home;
+            $params[] = $id;
+            $duplicate = "SELECT rule_id FROM pricing_rules WHERE status='Active' AND deleted_at IS NULL AND rule_type=? AND $scope AND rule_id<>?";
+            if ($rule['rule_type'] === 'Weekend') $duplicate .= ' LIMIT 1';
+            if ($rule['rule_type'] === 'Seasonal') { $duplicate .= ' AND start_date<=? AND end_date>=? LIMIT 1'; $params[] = $rule['end_date']; $params[] = $rule['start_date']; }
+            if ($rule['rule_type'] === 'Long Stay') { $duplicate .= ' AND min_nights=? LIMIT 1'; $params[] = $rule['min_nights']; }
+            $check = $pdo->prepare($duplicate);
+            $check->execute($params);
+            if ($check->fetchColumn()) {
+                flash('This rule cannot be activated because an active rule already conflicts in the same scope.', 'error');
+                go('?page=pricing-rules');
+            }
+        }
+    }
     $q = $pdo->prepare('UPDATE pricing_rules SET status=? WHERE rule_id=?');
     $q->execute([$status, $id]);
     flash('Pricing rule status updated.');

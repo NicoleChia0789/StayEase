@@ -78,9 +78,9 @@ if ($pdo && $calendarHomeId) {
         }
     }
 
-    $q = $pdo->prepare("SELECT rule_type,start_date,end_date,min_nights,adjust_percent FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
+    $q = $pdo->prepare("SELECT homestay_id,rule_type,start_date,end_date,min_nights,adjust_percent FROM pricing_rules WHERE status='Active' AND deleted_at IS NULL AND (homestay_id=? OR homestay_id IS NULL)");
     $q->execute([$calendarHomeId]);
-    $calendarPricingRules = $q->fetchAll();
+    $calendarPricingRules = stayease_resolve_pricing_rules($q->fetchAll(), $calendarHomeId);
 }
 // 确保人数至少为一位，并设置日历结果的初始状态。 / Set a valid guest count and default result values.
 $calendarGuestCount = max(1, (int) ($_GET['guests'] ?? $calendarDraft['guests'] ?? 2));

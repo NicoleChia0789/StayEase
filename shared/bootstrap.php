@@ -669,6 +669,19 @@ function booking_dates_unavailable(PDO $pdo, int $home, string $checkIn, string 
 // Calculate the stay total, pricing-rule discount and promo discount.
 // 功能：计算住宿价格、规则折扣和优惠码。输入：数据库、房源、日期和优惠码。输出：报价资料数组。
 // Purpose: Calculate stay price and discounts. Input: database, listing, dates and promo code. Output: quote data.
+function stayease_resolve_pricing_rules(array $rules, int $homestayId): array {
+    $specificTypes = [];
+    foreach ($rules as $rule) {
+        if ((int) ($rule['homestay_id'] ?? 0) === $homestayId) {
+            $specificTypes[$rule['rule_type']] = true;
+        }
+    }
+    return array_values(array_filter($rules, static function ($rule) use ($homestayId, $specificTypes): bool {
+        $specific = (int) ($rule['homestay_id'] ?? 0) === $homestayId;
+        return $specific || ((int) ($rule['homestay_id'] ?? 0) === 0 && ! isset($specificTypes[$rule['rule_type']]));
+    }));
+}
+
 function quote_stay(PDO $pdo, array $stay, string $checkin, string $checkout, string $promoCode = ''): array {
     $nights = (int) ((strtotime($checkout) - strtotime($checkin)) / 86400);
     $roomTotal = 0.0;
@@ -684,9 +697,9 @@ function quote_stay(PDO $pdo, array $stay, string $checkin, string $checkout, st
         ];
     }
 
-    $query = $pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND (homestay_id=? OR homestay_id IS NULL)");
+    $query = $pdo->prepare("SELECT * FROM pricing_rules WHERE status='Active' AND deleted_at IS NULL AND (homestay_id=? OR homestay_id IS NULL)");
     $query->execute([(int) $stay['homestay_id']]);
-    $rules = $query->fetchAll();
+    $rules = stayease_resolve_pricing_rules($query->fetchAll(), (int) $stay['homestay_id']);
 
     // Add each night's rate after applying any matching date or weekend rule.
     // 按晚计算价格，并应用符合日期的季节或周末规则。
