@@ -113,7 +113,8 @@ if ($action === 'save_pricing_rule') {
         ])),
         'is_string'
     );
-    $name = trim($values['rule_name'] ?? '');
+    $name = $type === 'Weekend' ? 'Weekend Rate (Sat & Sun nights)' : trim($values['rule_name'] ?? '');
+    $values['rule_name'] = $name;
     $type = $values['rule_type'] ?? '';
     $start = $values['start_date'] ?? '';
     $end = $values['end_date'] ?? '';

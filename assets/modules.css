@@ -3701,6 +3701,28 @@ a:focus-visible {
 .pricing-rule-form-page {
     max-width: 980px;
 }
+.pricing-rule-form-page .mock-field input:disabled,
+.pricing-rule-form-page .mock-field select:disabled,
+.pricing-rule-form-page .mock-field textarea:disabled {
+    background: #dedbd3;
+    color: #66665f;
+    border-color: #c6c2b8;
+    opacity: 1;
+    cursor: not-allowed;
+}
+.pricing-rule-form-page input[name="start_date"],
+.pricing-rule-form-page input[name="end_date"] { pointer-events: none; }
+.seasonal-rule-calendar { grid-column: 1 / -1; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.seasonal-rule-calendar[hidden] { display: none; }
+.seasonal-rule-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.seasonal-rule-calendar-head > div { display: flex; gap: 8px; }
+.seasonal-rule-calendar-head .mock-button { min-width: 42px; padding: 6px 10px; }
+.seasonal-rule-calendar > p { margin: 8px 0 14px; color: var(--text-secondary); font-size: 13px; }
+.seasonal-rule-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(34px, 48px)); gap: 6px; }
+.seasonal-calendar-weekday { padding: 6px; text-align: center; color: var(--text-secondary); font-size: 12px; font-weight: 700; }
+.seasonal-calendar-day { min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--cream); color: var(--text-primary); cursor: pointer; }
+.seasonal-calendar-day:hover:not(:disabled), .seasonal-calendar-day.selected { background: var(--green); color: var(--on-accent); }
+.seasonal-calendar-day:disabled { background: #dedbd3; color: #77766e; border-color: #d0cdc4; cursor: not-allowed; text-decoration: line-through; }
 
 
 /* StayEase vintage cream and deep forest palette. */

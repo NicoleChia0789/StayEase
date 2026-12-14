@@ -102,6 +102,12 @@
     $ruleForm = $_SESSION['pricing_rule_form'][$ruleFormId] ?? [];
     unset($_SESSION['pricing_rule_form'][$ruleFormId]);
     $ruleErrors = $ruleForm['errors'] ?? [];
+    $seasonalUnavailable = [];
+    if ($pdo) {
+        $unavailableQuery = $pdo->prepare("SELECT rule_id,homestay_id,start_date,end_date FROM pricing_rules WHERE rule_type='Seasonal' AND status='Active' AND deleted_at IS NULL AND rule_id<>?");
+        $unavailableQuery->execute([(int) $pr['rule_id']]);
+        $seasonalUnavailable = $unavailableQuery->fetchAll();
+    }
     if ($pr['rule_type'] === 'Weekend') {
         $pr['rule_name'] = 'Weekend Rate (Sat & Sun nights)';
     }
@@ -124,6 +130,7 @@
         <label class="mock-field">
             <span>RULE NAME</span>
             <input name="rule_name" value="<?= esc($pr['rule_name']) ?>" maxlength="100" required
+                <?= $pr['rule_type'] === 'Weekend' ? 'readonly' : '' ?>
                 <?= isset($ruleErrors['rule_name']) ? 'aria-invalid="true"' : '' ?>>
             <?php $showRuleError('rule_name'); ?>
         </label>
@@ -156,13 +163,13 @@
             <input type="number" name="adjust_percent" min="-100" max="300" step="0.01"
                 value="<?= esc($pr['adjust_percent']) ?>" required
                 <?= isset($ruleErrors['adjust_percent']) ? 'aria-invalid="true"' : '' ?>>
-            <small>Use a negative number for a discount.</small>
+            <small>Negative values apply discounts; positive values increase prices.</small>
             <?php $showRuleError('adjust_percent'); ?>
         </label>
 
         <label class="mock-field">
             <span>SEASON START DATE</span>
-            <input type="date" name="start_date" min="<?= esc($firstAllowedDate) ?>"
+            <input type="date" name="start_date" min="<?= esc($firstAllowedDate) ?>" readonly tabindex="-1"
                 value="<?= esc($pr['start_date'] ?? '') ?>"
                 data-range-start data-required-message="Please choose a start date."
                 data-min-message="Please choose a future start date."
@@ -172,13 +179,25 @@
 
         <label class="mock-field">
             <span>SEASON END DATE</span>
-            <input type="date" name="end_date" min="<?= esc($firstAllowedDate) ?>"
+            <input type="date" name="end_date" min="<?= esc($firstAllowedDate) ?>" readonly tabindex="-1"
                 value="<?= esc($pr['end_date'] ?? '') ?>"
                 data-range-end data-required-message="Please choose an end date."
                 data-min-message="Please choose a future end date."
                 <?= isset($ruleErrors['end_date']) ? 'aria-invalid="true"' : '' ?>>
             <?php $showRuleError('end_date'); ?>
         </label>
+
+        <div class="seasonal-rule-calendar" data-seasonal-rule-calendar hidden
+            data-unavailable-rules="<?= esc(json_encode($seasonalUnavailable, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>"
+            data-min-date="<?= esc($firstAllowedDate) ?>" data-rule-id="<?= (int) $pr['rule_id'] ?>">
+            <div class="seasonal-rule-calendar-head">
+                <strong data-seasonal-calendar-title>Unavailable Seasonal dates</strong>
+                <div><button type="button" class="mock-button outline" data-seasonal-calendar-prev aria-label="Previous month">‹</button>
+                    <button type="button" class="mock-button outline" data-seasonal-calendar-next aria-label="Next month">›</button></div>
+            </div>
+            <p data-seasonal-calendar-hint>Select a start date, then an end date. Grey dates are unavailable for this scope.</p>
+            <div class="seasonal-rule-calendar-grid" data-seasonal-calendar-grid></div>
+        </div>
 
         <label class="mock-field">
             <span>LONG-STAY MINIMUM NIGHTS</span>

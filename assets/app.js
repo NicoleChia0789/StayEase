@@ -138,6 +138,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const pricingRuleForm = document.querySelector("#pricing-rule-form");
     if (pricingRuleForm) {
         const ruleType = pricingRuleForm.elements.namedItem("rule_type");
+        const ruleName = pricingRuleForm.elements.namedItem("rule_name");
         const startDate = pricingRuleForm.elements.namedItem("start_date");
         const endDate = pricingRuleForm.elements.namedItem("end_date");
         const nights = pricingRuleForm.elements.namedItem("min_nights");
@@ -146,14 +147,94 @@ document.addEventListener("DOMContentLoaded", () => {
         const syncPricingRuleFields = () => {
             const seasonal = ruleType.value === "Seasonal";
             const longStay = ruleType.value === "Long Stay";
+            const weekend = ruleType.value === "Weekend";
+            ruleName.readOnly = weekend;
+            if (weekend) ruleName.value = "Weekend Rate (Sat & Sun nights)";
             startDate.required = endDate.required = seasonal;
             startDate.disabled = endDate.disabled = !seasonal;
             nights.required = longStay;
             nights.disabled = !longStay;
+            const calendar = pricingRuleForm.querySelector("[data-seasonal-rule-calendar]");
+            if (calendar) calendar.hidden = !seasonal;
         };
 
         ruleType.addEventListener("change", syncPricingRuleFields);
         syncPricingRuleFields();
+
+        const calendar = pricingRuleForm.querySelector("[data-seasonal-rule-calendar]");
+        if (calendar) {
+            const grid = calendar.querySelector("[data-seasonal-calendar-grid]");
+            const title = calendar.querySelector("[data-seasonal-calendar-title]");
+            const hint = calendar.querySelector("[data-seasonal-calendar-hint]");
+            const unavailableRules = JSON.parse(calendar.dataset.unavailableRules || "[]");
+            const minDate = calendar.dataset.minDate;
+            const initial = startDate.value || minDate;
+            let month = new Date(Number(initial.slice(0, 4)), Number(initial.slice(5, 7)) - 1, 1);
+            let selectingEnd = Boolean(startDate.value && !endDate.value);
+            const isoDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+            const isUnavailable = (date) => {
+                const home = Number(pricingRuleForm.elements.namedItem("homestay_id").value);
+                return unavailableRules.some((rule) => {
+                    const ruleHome = Number(rule.homestay_id || 0);
+                    const sameScope = home === 0 ? ruleHome === 0 : ruleHome === home;
+                    return sameScope && date >= rule.start_date && date <= rule.end_date;
+                });
+            };
+            const renderCalendar = () => {
+                const year = month.getFullYear();
+                const monthIndex = month.getMonth();
+                const firstWeekday = new Date(year, monthIndex, 1).getDay();
+                const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+                title.textContent = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+                hint.textContent = selectingEnd ? "Select an available end date. Dates crossing another active rule are disabled." : "Select a start date. Grey dates are unavailable for this scope.";
+                grid.replaceChildren();
+                ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].forEach((day) => {
+                    const label = document.createElement("span");
+                    label.className = "seasonal-calendar-weekday";
+                    label.textContent = day;
+                    grid.append(label);
+                });
+                for (let blank = 0; blank < firstWeekday; blank++) grid.append(document.createElement("span"));
+                for (let number = 1; number <= daysInMonth; number++) {
+                    const date = new Date(year, monthIndex, number);
+                    const value = isoDate(date);
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "seasonal-calendar-day";
+                    button.textContent = String(number);
+                    const blocked = value < minDate || isUnavailable(value) || (selectingEnd && (value < startDate.value || Array.from({ length: Math.max(0, Math.round((date - new Date(`${startDate.value}T00:00:00`)) / 86400000) + 1) }, (_, offset) => {
+                        const day = new Date(`${startDate.value}T00:00:00`);
+                        day.setDate(day.getDate() + offset);
+                        return isUnavailable(isoDate(day));
+                    }).some(Boolean)));
+                    button.disabled = blocked;
+                    if (blocked) button.classList.add("unavailable");
+                    if (value === startDate.value || value === endDate.value) button.classList.add("selected");
+                    button.addEventListener("click", () => {
+                        if (!selectingEnd) {
+                            startDate.value = value;
+                            endDate.value = "";
+                            selectingEnd = true;
+                        } else {
+                            endDate.value = value;
+                            selectingEnd = false;
+                        }
+                        startDate.dispatchEvent(new Event("input", { bubbles: true }));
+                        startDate.dispatchEvent(new Event("change", { bubbles: true }));
+                        endDate.dispatchEvent(new Event("input", { bubbles: true }));
+                        endDate.dispatchEvent(new Event("change", { bubbles: true }));
+                        renderCalendar();
+                    });
+                    grid.append(button);
+                }
+            };
+            calendar.querySelector("[data-seasonal-calendar-prev]").addEventListener("click", () => { month.setMonth(month.getMonth() - 1); renderCalendar(); });
+            calendar.querySelector("[data-seasonal-calendar-next]").addEventListener("click", () => { month.setMonth(month.getMonth() + 1); renderCalendar(); });
+            pricingRuleForm.elements.namedItem("homestay_id").addEventListener("change", renderCalendar);
+            startDate.addEventListener("change", () => { selectingEnd = Boolean(startDate.value); renderCalendar(); });
+            endDate.addEventListener("change", () => { selectingEnd = false; renderCalendar(); });
+            renderCalendar();
+        }
     }
     document.querySelectorAll("form").forEach((form) => {
         if (!form.querySelector("[required]")) return;
