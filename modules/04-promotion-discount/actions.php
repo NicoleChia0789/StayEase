@@ -54,7 +54,7 @@ if ($action === 'save_promotion') {
     if ($limit < 1 || $limit > 100000)
         $errors['usage_limit'] = 'Enter a redemption limit from 1 to 100,000.';
     // 新优惠最早明天开始。 / A new promotion can start tomorrow at the earliest.
-    $firstAllowedDate = $id ? '' : date('Y-m-d', strtotime('+1 day'));
+    $firstAllowedDate = date('Y-m-d', strtotime('+1 day'));
     if (! $validDate($from)) {
         $errors['valid_from'] = 'Please choose a start date.';
     } elseif ($from < $firstAllowedDate) {
@@ -64,7 +64,8 @@ if ($action === 'save_promotion') {
         $errors['valid_to'] = 'Please choose an end date.';
     } elseif ($to < $firstAllowedDate) {
         $errors['valid_to'] = 'Please choose a future end date.';
-    } elseif (! isset($errors['valid_from']) && $to < $from) {
+    }
+    if ($validDate($from) && $validDate($to) && $to < $from) {
         $errors['valid_to'] = 'End date must be on or after the start date.';
     }
     if (! in_array($status, ['Active', 'Inactive'], true))
