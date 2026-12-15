@@ -82,7 +82,7 @@ elseif ($page === 'customer-form') {
       <?php if (! $pdo) :
           ?><div class="availability-note">The database is unavailable. Please try again when service is restored.</div><?php else : ?>
       <form class="mock-panel form-narrow customer-form" method="post"><input type="hidden" name="action" value="create_customer"><div class="panel-heading"><div><h2>Customer information</h2><p>All fields are required. The email address must be unique.</p></div><span class="pill active">Role: Customer</span></div>
-        <label class="mock-field"><span>FULL NAME *</span><input name="full_name" maxlength="100" autocomplete="name" required></label><label class="mock-field"><span>EMAIL ADDRESS *</span><input type="email" name="email" maxlength="100" autocomplete="email" required></label><label class="mock-field"><span>PHONE NUMBER *</span><input name="phone" maxlength="20" autocomplete="tel" required></label><label class="mock-field"><span>TEMPORARY PASSWORD *</span><input type="password" name="password" minlength="8" autocomplete="new-password" required><small>At least 8 characters. Give it to the customer privately.</small></label>
+        <label class="mock-field"><span>FULL NAME *</span><input name="full_name" maxlength="100" autocomplete="name" required></label><label class="mock-field"><span>EMAIL ADDRESS *</span><input type="email" name="email" maxlength="100" autocomplete="email" required></label><label class="mock-field"><span>PHONE NUMBER *</span><input name="phone" maxlength="20" autocomplete="tel" required></label><label class="mock-field"><span>TEMPORARY PASSWORD *</span><input type="password" name="password" minlength="8" autocomplete="new-password" data-password-toggle required><small>At least 8 characters. Give it to the customer privately.</small></label>
         <div class="panel-actions"><button class="mock-button primary" type="submit">Create customer account</button><a class="mock-button outline" href="?page=customers">Cancel</a></div>
       </form><?php endif;
     ?>
@@ -96,7 +96,24 @@ elseif ($page === 'customer-detail') {
     <?php else :
         ?><div class="screen-title"><div><span class="eyebrow">CUSTOMER MANAGEMENT</span><h1>Customer profile</h1><p>Review and update the account. Booking history remains linked to this customer.</p></div><span class="pill <?= $customer['status'] === 'Active' ? 'active' : 'inactive' ?>"><?= esc($customer['status']) ?> account</span></div>
       <div class="two-panels"><form class="mock-panel customer-form" method="post"><input type="hidden" name="action" value="update_customer"><input type="hidden" name="user_id" value="<?= (int) $customer['user_id'] ?>"><h2>Contact information</h2><label class="mock-field"><span>FULL NAME</span><input name="full_name" maxlength="100" value="<?= esc($customer['full_name']) ?>" required></label><label class="mock-field"><span>EMAIL</span><input type="email" name="email" maxlength="100" value="<?= esc($customer['email']) ?>" required></label><label class="mock-field"><span>PHONE</span><input name="phone" maxlength="20" value="<?= esc(display_malaysia_phone((string) $customer['phone'])) ?>" required></label><p class="admin-note">Joined <?= esc(date('j M Y', strtotime($customer['created_at']))) ?> · Customer ID <?= display_public_id('USR', $customer['user_id']) ?></p><button class="mock-button primary" type="submit">Save customer details</button></form>
-        <section class="mock-panel"><h2>Account status</h2><p><?= $customer['status'] === 'Active' ? 'This customer can sign in and make bookings.' : 'This customer cannot sign in while the account is inactive.' ?></p><form method="post"><input type="hidden" name="action" value="toggle_customer_status"><input type="hidden" name="user_id" value="<?= (int) $customer['user_id'] ?>"><input type="hidden" name="status" value="<?= $customer['status'] === 'Active' ? 'Inactive' : 'Active' ?>"><button class="mock-button <?= $customer['status'] === 'Active' ? 'outline' : 'primary' ?>" type="submit"><?= $customer['status'] === 'Active' ? 'Deactivate account' : 'Reactivate account' ?></button></form><p class="admin-note">Deactivation preserves the account and all linked bookings.</p></section>
+        <section class="mock-panel">
+            <h2>Account status</h2>
+            <?php $isCustomerActive = $customer['status'] === 'Active'; ?>
+            <p><?= $isCustomerActive ? 'This customer can sign in and make bookings.' : 'This customer cannot sign in while the account is inactive.' ?></p>
+            <form class="customer-form" method="post">
+                <input type="hidden" name="action" value="toggle_customer_status">
+                <input type="hidden" name="user_id" value="<?= (int) $customer['user_id'] ?>">
+                <input type="hidden" name="status" value="<?= $isCustomerActive ? 'Inactive' : 'Active' ?>">
+                <?php if ($isCustomerActive) : ?>
+                    <label class="mock-field">
+                        <span>YOUR STAFF PASSWORD</span>
+                        <input type="password" name="staff_password" autocomplete="current-password" data-password-toggle required>
+                    </label>
+                <?php endif; ?>
+                <button class="mock-button <?= $isCustomerActive ? 'outline' : 'primary' ?>" type="submit"><?= $isCustomerActive ? 'Deactivate account' : 'Reactivate account' ?></button>
+            </form>
+            <p class="admin-note">Deactivation preserves the account and all linked bookings.</p>
+        </section>
         <section class="mock-panel">
             <h2>Reset customer password</h2>
             <p>Set a temporary password and share it with the customer privately. They can change it from My profile.</p>

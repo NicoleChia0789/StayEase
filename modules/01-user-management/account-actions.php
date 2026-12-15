@@ -115,6 +115,16 @@ if (in_array($action, ['create_customer', 'update_customer', 'toggle_customer_st
             go('?page=customer-detail&id=' . $id);
         }
         $status = ($_POST['status'] ?? '') === 'Inactive' ? 'Inactive' : 'Active';
+        if ($status === 'Inactive') {
+            $staffPassword = $_POST['staff_password'] ?? '';
+            $credentials = $pdo->prepare("SELECT password_hash FROM users WHERE user_id=? AND role='Staff' AND status='Active'");
+            $credentials->execute([(int) current_user()['user_id']]);
+            $staffHash = $credentials->fetchColumn();
+            if (! is_string($staffPassword) || ! $staffHash || ! password_verify($staffPassword, $staffHash)) {
+                flash('Enter your current staff password to deactivate this customer account.', 'error');
+                go('?page=customer-detail&id=' . $id);
+            }
+        }
         $q = $pdo->prepare("UPDATE users SET status=? WHERE user_id=? AND role='User'");
         $q->execute([$status, $id]);
         flash($status === 'Inactive' ? 'Customer account deactivated. Existing booking history was kept.' : 'Customer account reactivated.');
